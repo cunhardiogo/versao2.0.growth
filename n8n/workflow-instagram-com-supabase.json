@@ -1,0 +1,245 @@
+{
+  "name": "Relatório Instagram — com upsert Supabase",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{}] }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-32, 448],
+      "id": "d389b41a-8a2b-4d1e-8748-c10d7ec318cf",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": { "__rl": true, "value": "1PGkmiKPNu95QotmJWaC3TfRCT-UcQt5FKZtpB3K25nc", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Página1" },
+        "options": {}
+      },
+      "id": "53c50fbc-3f73-4a09-ac42-7c20b8f01ac9",
+      "name": "get_clientes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [192, 448],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "QPDrPEXtZLyNayIh", "name": "Google Sheets - mindor" }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "e6da313d", "name": "cliente",        "value": "={{ $json[\"nome do cliente\"] }}", "type": "string" },
+            { "id": "2ccd7411", "name": "conta_anuncios", "value": "=act_{{ $json.id_cliente }}",       "type": "string" },
+            { "id": "393ec433", "name": "ig_id",          "value": "={{ $json.id_instagram }}",         "type": "string" },
+            { "id": "af87698e", "name": "server_url",     "value": "https://evo.agenteintel.com.br/manager/instance/", "type": "string" },
+            { "id": "5dd4ba83", "name": "instancia",      "value": "miamindor",                         "type": "string" },
+            { "id": "de8c95b0", "name": "apikey",         "value": "2D76CAC5F1F3-4DF2-9D8E-E8B2681C3055", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [416, 448],
+      "id": "96d83e00-43d9-4c88-8359-6dff82769a53",
+      "name": "identificador",
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": { "options": {} },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [784, 448],
+      "id": "40a8e36a-28c6-4b3d-9483-1127e49f86fe",
+      "name": "loop"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v22.0/{{ $('loop').item.json.ig_id }}/insights",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "metric",  "value": "follower_count" },
+            { "name": "period",  "value": "day" },
+            { "name": "since",   "value": "={{ $now.minus({days: 7}).startOf('day').toSeconds() }}" },
+            { "name": "until",   "value": "={{ $now.startOf('day').toSeconds() }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1056, 464],
+      "id": "37868dfd-0b49-472f-974c-6d755e3d5d5b",
+      "name": "insights_ig_follower",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpQueryAuth": { "id": "NPcwtRMx7Ro3xMGD", "name": "app.mindor.meta" }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v22.0/{{ $('loop').item.json.ig_id }}/insights",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "metric",      "value": "=views,reach,profile_views,website_clicks,accounts_engaged,total_interactions,likes,comments,saves,shares,replies" },
+            { "name": "since",       "value": "={{ $now.minus({days: 7}).startOf('day').toSeconds() }}" },
+            { "name": "until",       "value": "={{ $now.startOf('day').toSeconds() }}" },
+            { "name": "period",      "value": "day" },
+            { "name": "metric_type", "value": "total_value" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1248, 464],
+      "id": "72fd846f-4132-4389-9e99-1ad75949eb1a",
+      "name": "insights_ig",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpQueryAuth": { "id": "NPcwtRMx7Ro3xMGD", "name": "app.mindor.meta" }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v25.0/{{ $('loop').item.json.ig_id }}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,ig_id,media_type,media_url,timestamp,username,like_count,comments_count,permalink" },
+            { "name": "since",  "value": "={{ $now.minus({days: 7}).startOf('day').toSeconds() }}" },
+            { "name": "until",  "value": "={{ $now.startOf('day').toSeconds() }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1488, 464],
+      "id": "c1ff325b-38ad-4813-ade0-4a6effbd619b",
+      "name": "insights_ig_media",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpQueryAuth": { "id": "NPcwtRMx7Ro3xMGD", "name": "app.mindor.meta" }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [1808, 464],
+      "id": "fa58477e-c0af-4e89-9d07-250967fc34d6",
+      "name": "Split Out",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v22.0/{{ $json.id }}/insights",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "metric", "value": "views,reach,saved,shares" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2096, 464],
+      "id": "3444c8ac-99ec-41c1-843e-66958b423776",
+      "name": "insights_posts",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpQueryAuth": { "id": "NPcwtRMx7Ro3xMGD", "name": "app.mindor.meta" }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lê os nodes:\n// - insights_ig_follower\n// - insights_ig\n// - insights_ig_media\n// - insights_posts\n// Monta um objeto de relatório executivo\n// E gera uma string formatada para WhatsApp,\n// incluindo server_url, instancia, apikey vindos do node \"loop\".\n\nfunction getFirstJsonFromNode(nodeName) {\n  const items = $items(nodeName);\n  if (!items || !items.length) return null;\n  return items[0].json;\n}\n\n// Helper para montar a saída final (JSON + mensagem WhatsApp)\nfunction buildOutput(relatorio, scenario) {\n  let loopJson = {};\n  try {\n    loopJson = $('loop').first()?.json || {};\n  } catch (e) {\n    loopJson = {};\n  }\n\n  const server_url = loopJson.server_url || null;\n  const instancia = loopJson.instancia || null;\n  const apikey = loopJson.apikey || null;\n\n  const ns = relatorio.novos_seguidores ?? 0;\n  const pv = relatorio.profile_views ?? 0;\n  const wc = relatorio.website_clicks ?? 0;\n  const curtidas = relatorio.curtidas ?? 0;\n  const comentarios = relatorio.comentarios ?? 0;\n  const salvamentos = relatorio.salvamentos ?? 0;\n  const compartilhamentos = relatorio.compartilhamentos ?? 0;\n  const respStories = relatorio.respostas_stories ?? 0;\n  const totalPosts = relatorio.total_posts ?? 0;\n  const totalEngajamento = curtidas + comentarios + salvamentos + compartilhamentos;\n\n  const tipos = relatorio.por_tipo || {};\n  const entries = Object.entries(tipos);\n  let tiposStr = '';\n  if (entries.length) {\n    const partes = entries.map(([tipo, qtd]) => {\n      let label;\n      switch (tipo) {\n        case 'IMAGE': label = 'imagens'; break;\n        case 'CAROUSEL_ALBUM': label = 'carrosséis'; break;\n        case 'VIDEO': label = 'vídeos'; break;\n        case 'REEL': label = 'reels'; break;\n        default: label = tipo.toLowerCase();\n      }\n      return `${qtd} ${label}`;\n    });\n    tiposStr = ` (${partes.join(', ')})`;\n  }\n\n  let destaquesStr = '';\n  if (scenario === 'sem_posts') {\n    destaquesStr = '⭐ *Destaques da semana*\\nNenhum conteúdo foi publicado nesta semana.';\n  } else if (scenario === 'poucos_posts') {\n    const posts = relatorio.melhores_posts?.posts || [];\n    if (posts.length === 0) {\n      destaquesStr = '⭐ *Resultados dos posts*\\nForam publicados poucos conteúdos nesta semana.';\n    } else {\n      const linhas = posts.map((p, idx) => (\n        `• Post ${idx + 1} – ${p.media_type}\\n` +\n        `  Comentários: ${p.comentarios} | Salvamentos: ${p.salvamentos} | Compartilhamentos: ${p.compartilhamentos}\\n` +\n        `  ${p.permalink}`\n      ));\n      destaquesStr = '⭐ *Resultados dos posts desta semana*\\n' + linhas.join('\\n\\n');\n    }\n  } else {\n    const mp = relatorio.melhores_posts || {};\n    const partes = [];\n    if (mp.mais_salvo) partes.push(`• Post mais *salvo*: ${mp.mais_salvo.media_type}\\n  Salvamentos: ${mp.mais_salvo.quantidade}\\n  ${mp.mais_salvo.permalink}`);\n    if (mp.mais_compartilhado) partes.push(`• Post mais *compartilhado*: ${mp.mais_compartilhado.media_type}\\n  Compartilhamentos: ${mp.mais_compartilhado.quantidade}\\n  ${mp.mais_compartilhado.permalink}`);\n    if (mp.mais_comentado) partes.push(`• Post com mais *comentários*: ${mp.mais_comentado.media_type}\\n  Comentários: ${mp.mais_comentado.quantidade}\\n  ${mp.mais_comentado.permalink}`);\n    destaquesStr = partes.length\n      ? '⭐ *Destaques da semana*\\n' + partes.join('\\n\\n')\n      : '⭐ *Destaques da semana*\\nNão foi possível identificar posts de destaque.';\n  }\n\n  const mensagem =\n    '📊 *Relatório semanal do Instagram*\\n\\n' +\n    '👥 *Crescimento da audiência*\\n' +\n    `• Novos seguidores: *${ns}*\\n` +\n    `• Visitas ao perfil: *${pv}*\\n` +\n    `• Cliques no link da bio: *${wc}*\\n\\n` +\n    '🎯 *Engajamento*\\n' +\n    `• Posts publicados: *${totalPosts}*${tiposStr}\\n` +\n    `• Curtidas: *${curtidas}*\\n` +\n    `• Comentários: *${comentarios}*\\n` +\n    `• Salvamentos: *${salvamentos}*\\n` +\n    `• Compartilhamentos: *${compartilhamentos}*\\n` +\n    `• Respostas aos stories: *${respStories}*\\n` +\n    `• Engajamento total: *${totalEngajamento}*\\n\\n` +\n    `${destaquesStr}`;\n\n  return [{ json: { server_url, instancia, apikey, relatorio_executivo: relatorio, mensagem_whatsapp: mensagem } }];\n}\n\n// ---------- COLETA DE DADOS ----------\n\nconst followerRaw = getFirstJsonFromNode('insights_ig_follower');\nlet novosSeguidores = null;\nif (followerRaw?.data?.[0]?.values) {\n  novosSeguidores = followerRaw.data[0].values.reduce((sum, v) => sum + (Number(v.value) || 0), 0);\n}\n\nconst accountRaw = getFirstJsonFromNode('insights_ig');\nlet profileViews = null, websiteClicks = null, curtidas = null, comentarios = null;\nlet salvamentos = null, compartilhamentos = null, respostasStories = null;\nif (accountRaw?.data) {\n  for (const metric of accountRaw.data) {\n    const val = metric.total_value?.value ?? null;\n    const n = val === null ? null : Number(val);\n    switch (metric.name) {\n      case 'profile_views':  profileViews = n; break;\n      case 'website_clicks': websiteClicks = n; break;\n      case 'likes':          curtidas = n; break;\n      case 'comments':       comentarios = n; break;\n      case 'saves':          salvamentos = n; break;\n      case 'shares':         compartilhamentos = n; break;\n      case 'replies':        respostasStories = n; break;\n    }\n  }\n}\n\nconst mediaRaw = getFirstJsonFromNode('insights_ig_media');\nlet postsFeed = [];\nif (mediaRaw?.data) {\n  postsFeed = mediaRaw.data.map(m => ({ id: m.id, permalink: m.permalink, media_type: m.media_type, comments_count: m.comments_count || 0 }));\n}\n\nconst insightsPostsItems = $items('insights_posts') || [];\nconst insightsPorPost = {};\nfor (const item of insightsPostsItems) {\n  const arr = item.json.data || [];\n  if (!arr.length) continue;\n  const mediaId = String(arr[0].id).split('/')[0];\n  const map = {};\n  for (const m of arr) { map[m.name] = Number(m.values?.[0]?.value) || 0; }\n  insightsPorPost[mediaId] = map;\n}\n\nconst totalPosts = postsFeed.length;\nconst porTipo = postsFeed.reduce((acc, p) => { acc[p.media_type || 'UNKNOWN'] = (acc[p.media_type || 'UNKNOWN'] || 0) + 1; return acc; }, {});\n\nlet salvamentosFromPosts = 0;\nfor (const p of postsFeed) { salvamentosFromPosts += insightsPorPost[p.id]?.saved || 0; }\nif ((salvamentos === null || salvamentos === 0) && salvamentosFromPosts > 0) salvamentos = salvamentosFromPosts;\n\nif (totalPosts === 0) {\n  const relatorio = { novos_seguidores: novosSeguidores, profile_views: profileViews, website_clicks: websiteClicks, curtidas, comentarios, salvamentos, compartilhamentos, respostas_stories: respostasStories, total_posts: 0, por_tipo: {}, melhores_posts: { mensagem: \"Nenhum conteúdo foi publicado nesta semana.\" } };\n  return buildOutput(relatorio, 'sem_posts');\n}\n\nif (totalPosts <= 2) {\n  const postsResumo = postsFeed.map(p => { const m = insightsPorPost[p.id] || {}; return { permalink: p.permalink, media_type: p.media_type, comentarios: p.comments_count || 0, salvamentos: m.saved || 0, compartilhamentos: m.shares || 0 }; });\n  const relatorio = { novos_seguidores: novosSeguidores, profile_views: profileViews, website_clicks: websiteClicks, curtidas, comentarios, salvamentos, compartilhamentos, respostas_stories: respostasStories, total_posts: totalPosts, por_tipo: porTipo, melhores_posts: { mensagem: \"Foram publicados poucos conteúdos nesta semana.\", posts: postsResumo } };\n  return buildOutput(relatorio, 'poucos_posts');\n}\n\nlet maisCompartilhado = null, maisSalvo = null, maisComentado = null;\nfor (const p of postsFeed) {\n  const m = insightsPorPost[p.id] || {};\n  const sh = m.shares || 0, sv = m.saved || 0, cm = p.comments_count || 0;\n  if (!maisCompartilhado || sh > maisCompartilhado.quantidade) maisCompartilhado = { quantidade: sh, media_type: p.media_type, permalink: p.permalink };\n  if (!maisSalvo || sv > maisSalvo.quantidade) maisSalvo = { quantidade: sv, media_type: p.media_type, permalink: p.permalink };\n  if (!maisComentado || cm > maisComentado.quantidade) maisComentado = { quantidade: cm, media_type: p.media_type, permalink: p.permalink };\n}\n\nconst relatorioFinal = { novos_seguidores: novosSeguidores, profile_views: profileViews, website_clicks: websiteClicks, curtidas, comentarios, salvamentos, compartilhamentos, respostas_stories: respostasStories, total_posts: totalPosts, por_tipo: porTipo, melhores_posts: { mais_compartilhado: maisCompartilhado, mais_salvo: maisSalvo, mais_comentado: maisComentado } };\n\nreturn buildOutput(relatorioFinal, 'normal');\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2288, 464],
+      "id": "d0463f6e-8a9d-4a83-8a65-bfd01afbdb7e",
+      "name": "trata_metricas",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * salvar_supabase (Instagram)\n * Upsert em:\n *   - instagram_insights (nível conta, um row por semana/data)\n *   - instagram_posts    (nível post, um row por post)\n *\n * Requer credencial HTTP Header Auth \"Supabase Service Key\"\n *   Header: apikey   Value: <service_role_key>\n */\n\nconst SUPABASE_URL = 'https://gvixpyundmdzogyfszzd.supabase.co';\nconst SERVICE_KEY  = $credentials?.supabaseServiceKey?.value ?? '';\n\nconst igId     = $('loop').first().json.ig_id;\nconst relatorio = items[0]?.json?.relatorio_executivo ?? {};\n\nif (!igId) return items;\n\n// ── 1. Busca client_id pelo ig_user_id ──\nasync function getClientId(igId) {\n  const res = await fetch(\n    `${SUPABASE_URL}/rest/v1/clients?ig_user_id=eq.${encodeURIComponent(igId)}&select=id&limit=1`,\n    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }\n  );\n  const rows = await res.json();\n  return rows?.[0]?.id ?? null;\n}\n\n// ── 2. Métricas brutas da conta (reach, impressions) ──\nfunction parseAccountMetrics(accountData) {\n  const out = { reach: 0, impressions: 0 };\n  for (const m of (accountData ?? [])) {\n    const v = Number(m.total_value?.value ?? 0);\n    if (m.name === 'reach') out.reach = v;\n    if (m.name === 'views') out.impressions = v;\n  }\n  return out;\n}\n\n// ── 3. Upsert helper ──\nasync function upsert(table, rows) {\n  if (!rows.length) return;\n  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {\n    method: 'POST',\n    headers: {\n      apikey: SERVICE_KEY,\n      Authorization: `Bearer ${SERVICE_KEY}`,\n      'Content-Type': 'application/json',\n      Prefer: 'resolution=merge-duplicates',\n    },\n    body: JSON.stringify(rows),\n  });\n  if (!res.ok) {\n    const err = await res.text();\n    console.error(`Erro upsert ${table}:`, err);\n  }\n}\n\n// ── Execução ──\nconst clientId = await getClientId(igId);\nif (!clientId) {\n  console.warn(`cliente não encontrado no Supabase para ig_user_id: ${igId}`);\n  return items;\n}\n\n// Data de referência = segunda-feira da semana passada\nconst today = new Date();\nconst dayOfWeek = today.getDay(); // 0=dom, 1=seg...\nconst daysToLastMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;\nconst lastMonday = new Date(today);\nlastMonday.setDate(today.getDate() - daysToLastMonday - 7);\nconst dateStr = lastMonday.toISOString().split('T')[0];\n\n// ── instagram_insights ──\nconst accountRaw = $('insights_ig').first().json?.data ?? [];\nconst { reach, impressions } = parseAccountMetrics(accountRaw);\n\nconst igInsightRow = {\n  client_id:       clientId,\n  date:            dateStr,\n  followers_delta: relatorio.novos_seguidores ?? 0,\n  reach,\n  impressions,\n  profile_views:   relatorio.profile_views ?? 0,\n  engagement_rate: null,\n};\nawait upsert('instagram_insights', [igInsightRow]);\n\n// ── instagram_posts ──\nconst mediaItems = $('insights_ig_media').first().json?.data ?? [];\nconst postInsightItems = $('insights_posts').all() ?? [];\n\n// Mapa mediaId → métricas de post\nconst insightsPorPost = {};\nfor (const item of postInsightItems) {\n  const arr = item.json?.data ?? [];\n  if (!arr.length) continue;\n  const mediaId = String(arr[0].id).split('/')[0];\n  const map = {};\n  for (const m of arr) { map[m.name] = Number(m.values?.[0]?.value) || 0; }\n  insightsPorPost[mediaId] = map;\n}\n\nconst postRows = mediaItems.map(m => {\n  const pi = insightsPorPost[m.id] ?? {};\n  const totalInteractions = (m.like_count ?? 0) + (m.comments_count ?? 0) + (pi.saved ?? 0) + (pi.shares ?? 0);\n  const postReach = pi.reach ?? 0;\n  return {\n    client_id:       clientId,\n    post_id:         m.id,\n    media_type:      m.media_type ?? null,\n    permalink:       m.permalink ?? null,\n    thumbnail_url:   m.media_url ?? null,\n    published_at:    m.timestamp ?? null,\n    likes:           m.like_count ?? 0,\n    comments:        m.comments_count ?? 0,\n    shares:          pi.shares ?? 0,\n    saves:           pi.saved ?? 0,\n    reach:           postReach,\n    impressions:     pi.views ?? 0,\n    engagement_rate: postReach > 0 ? (totalInteractions / postReach) * 100 : null,\n  };\n});\n\nawait upsert('instagram_posts', postRows);\n\n// Passa os dados adiante para send_desempenho\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2500, 464],
+      "id": "ig-supabase-upsert",
+      "name": "salvar_supabase",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('trata_metricas').item.json.server_url }}/message/sendText/{{ $('trata_metricas').item.json.instancia }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $('trata_metricas').item.json.apikey }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "text",   "value": "={{ $json.mensagem_whatsapp }}" },
+            { "name": "number", "value": "=5521966113645@s.whatsapp.net" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "37145e44-3d23-427c-815a-17442c9649ef",
+      "name": "send_desempenho",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2700, 464],
+      "retryOnFail": false,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Schedule Trigger":   { "main": [[{ "node": "get_clientes",        "type": "main", "index": 0 }]] },
+    "get_clientes":       { "main": [[{ "node": "identificador",       "type": "main", "index": 0 }]] },
+    "identificador":      { "main": [[{ "node": "loop",                "type": "main", "index": 0 }]] },
+    "loop":               { "main": [[], [{ "node": "insights_ig_follower", "type": "main", "index": 0 }]] },
+    "insights_ig_follower": { "main": [[{ "node": "insights_ig",       "type": "main", "index": 0 }]] },
+    "insights_ig":        { "main": [[{ "node": "insights_ig_media",   "type": "main", "index": 0 }]] },
+    "insights_ig_media":  { "main": [[{ "node": "Split Out",           "type": "main", "index": 0 }]] },
+    "Split Out":          { "main": [[{ "node": "insights_posts",      "type": "main", "index": 0 }]] },
+    "insights_posts":     { "main": [[{ "node": "trata_metricas",      "type": "main", "index": 0 }]] },
+    "trata_metricas":     { "main": [[{ "node": "salvar_supabase",     "type": "main", "index": 0 }]] },
+    "salvar_supabase":    { "main": [[{ "node": "send_desempenho",     "type": "main", "index": 0 }]] },
+    "send_desempenho":    { "main": [[{ "node": "loop",                "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "instanceId": "eb30da68af45ea9c261bec26384aa926fcec273c49e378f9c7e361a08c098cb1" }
+}

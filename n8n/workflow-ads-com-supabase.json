@@ -1,0 +1,424 @@
+{
+  "name": "Relatório Ads — com upsert Supabase",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        416,
+        384
+      ],
+      "id": "03d38fd5-c6d5-4821-8e88-3f306f541e33",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1PGkmiKPNu95QotmJWaC3TfRCT-UcQt5FKZtpB3K25nc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Página1"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "id": "ae4195a3-13d4-4cff-8d0c-b7927933af19",
+      "name": "get_clientes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        640,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "QPDrPEXtZLyNayIh",
+          "name": "Google Sheets - mindor"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e6da313d",
+              "name": "cliente",
+              "value": "={{ $json[\"nome do cliente\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "2ccd7411",
+              "name": "conta_anuncios",
+              "value": "=act_{{ $json.id_cliente }}",
+              "type": "string"
+            },
+            {
+              "id": "8c532932",
+              "name": "metricas",
+              "value": "={{ $json.metricas }}",
+              "type": "string"
+            },
+            {
+              "id": "af87698e",
+              "name": "server_url",
+              "value": "https://evo.agenteintel.com.br/manager/instance/",
+              "type": "string"
+            },
+            {
+              "id": "5dd4ba83",
+              "name": "instancia",
+              "value": "miamindor",
+              "type": "string"
+            },
+            {
+              "id": "de8c95b0",
+              "name": "apikey",
+              "value": "2D76CAC5F1F3-4DF2-9D8E-E8B2681C3055",
+              "type": "string"
+            },
+            {
+              "id": "f1df3cba",
+              "name": "numero",
+              "value": "={{ $json.id_grupo }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        864,
+        384
+      ],
+      "id": "0f7501d0-880f-4209-90f5-306c6230f7fc",
+      "name": "identificador"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1088,
+        384
+      ],
+      "id": "41b93a48-b953-4d06-bb21-8dc4ee359736",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v20.0/{{ $json.conta_anuncios }}/insights",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "date_preset",
+              "value": "last_week_mon_sun"
+            },
+            {
+              "name": "level",
+              "value": "ad"
+            },
+            {
+              "name": "limit",
+              "value": "5000"
+            },
+            {
+              "name": "fields",
+              "value": "date_start,date_stop,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,objective,spend,impressions,reach,clicks,inline_link_clicks,unique_inline_link_clicks,inline_link_click_ctr,cost_per_inline_link_click,inline_post_engagement,video_thruplay_watched_actions,video_p75_watched_actions,video_avg_time_watched_actions,results,actions,action_values,purchase_roas"
+            },
+            {
+              "name": "action_report_time",
+              "value": "conversion"
+            },
+            {
+              "name": "action_breakdowns",
+              "value": "action_type"
+            },
+            {
+              "name": "action_types",
+              "value": "=[\"omni_purchase\",\"purchase\",\"offsite_conversion.fb_pixel_purchase\",\"onsite_web_purchase\",\"web_in_store_purchase\",\"onsite_web_app_purchase\",\"web_app_in_store_purchase\",\"omni_add_to_cart\",\"add_to_cart\",\"omni_initiated_checkout\",\"initiate_checkout\",\"omni_landing_page_view\",\"landing_page_view\",\"link_click\",\"post_reaction\",\"comment\",\"post_share\",\"onsite_conversion.post_save\",\"video_view\",\"video_play\",\"lead\",\"offsite_conversion.fb_pixel_lead\",\"profile_visit\",\"search\",\"onsite_conversion.messaging_conversation_started_7d\",\"onsite_conversion.total_messaging_connection\",\"onsite_conversion.messaging_first_reply\",\"post_save\"]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1312,
+        336
+      ],
+      "id": "5c40adc4-b97b-4502-8b11-59226feae3c2",
+      "name": "insights_meta",
+      "alwaysOutputData": true,
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "KhroNGX09bLKc4GX",
+          "name": "Mindor Api Marketing"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "b607d771",
+              "leftValue": "={{ $json }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1536,
+        368
+      ],
+      "id": "f63b64ed-afad-4f5f-9e01-606453c37e1f",
+      "name": "teve_impressoes"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Function node – achata o array `data` (Insights)\n * - Trata CADA anúncio (dedupe, receita, KPIs)\n * - MAS retorna APENAS 1 ITEM no final:\n *     {\n *       dt: \"YYYY-MM-DD\" (se todas as linhas tiverem a mesma dt)\n *       anuncios: [ { linha_tratada_por_anuncio }, ... ]\n *     }\n */\n\nconst DESCARTAR_VAZIOS = true; // mude para false se não quiser descartar linhas 100% vazias\n\nconst PROFILE_RESULT_INDICATORS = new Set([\n  'profile_visit_view',\n  'actions:visit_instagram_profile',\n  'visit_instagram_profile',\n  'profile_visit',\n]);\n\nconst MSG_RESULT_INDICATOR = 'actions:onsite_conversion.messaging_conversation_started_7d';\n\n/* ---- Mapeamentos de fields (fora de actions) ---- */\nconst mapFields = {\n  spend:                          'valor_gasto',\n  impressions:                    'impressoes',\n  reach:                          'alcance',\n  clicks:                         'cliques_totais',\n  inline_link_clicks:             'cliques_link',\n  unique_inline_link_clicks:      'cliques_link_unicos',\n  inline_link_click_ctr:          'ctr_link',\n  cost_per_inline_link_click:     'cpc_link',\n  inline_post_engagement:         'engajamento_total',\n  video_thruplay_watched_actions: 'thruplays',\n  video_p75_watched_actions:      'video_p75',\n  video_avg_time_watched_actions: 'tempo_medio_video',\n};\n\n/* ---- Mapeamentos de ACTIONS ---- */\nconst mapActions = {\n  /* Engajamento */\n  post_reaction:                 'curtidas',\n  comment:                       'comentarios',\n  post_share:                    'compartilhamentos',\n  'onsite_conversion.post_save': 'salvamentos',\n\n  /* Tráfego & page view */\n  link_click:                    'cliques_link',\n  profile_visit:                 'visitas_perfil',\n  landing_page_view:             'page_view',\n  omni_landing_page_view:        'page_view',   // consolidado\n\n  /* Leads & conversões */\n  lead:                          'leads',\n  purchase:                      'compras',\n  add_to_cart:                   'add_carrinho',\n  initiate_checkout:             'inicio_checkout',\n\n  // Consolidados (omni) – usam mesmas colunas\n  omni_purchase:                 'compras',\n  omni_add_to_cart:              'add_carrinho',\n  omni_initiated_checkout:       'inicio_checkout',\n\n  /* Pixel / off-site */\n  'offsite_conversion.fb_pixel_lead': 'leads_pixel',\n\n  /* Busca */\n  search:                        'buscas',\n\n  /* Vídeo */\n  video_view:                    'visualizacoes_video',\n  video_play:                    'play_video',\n\n  /* Mensagens */\n  'onsite_conversion.messaging_conversation_started_7d': 'conversas_iniciadas',\n};\n\n/* ---- Prioridade de tipos de compra p/ receita ---- */\nconst PURCHASE_TYPES_PRIORITY = [\n  'omni_purchase',\n  'purchase',\n  'offsite_conversion.fb_pixel_purchase',\n  'onsite_web_purchase',\n  'web_in_store_purchase',\n  'onsite_web_app_purchase',\n  'web_app_in_store_purchase',\n];\n\n/* ---- Suporte a chaves por janela (1d_view, 7d_click etc.) ---- */\nconst WINDOW_KEYS = ['1d_click','7d_click','28d_click','1d_view','7d_view','28d_view'];\nconst sumWindows = (obj) =>\n  WINDOW_KEYS.reduce((acc, k) => acc + (obj?.[k] != null ? Number(obj[k]) : 0), 0);\n\n/* ---- Receita a partir de action_values (preferido) ---- */\nfunction pickRevenue(action_values = []) {\n  if (!Array.isArray(action_values)) return 0;\n  for (const t of PURCHASE_TYPES_PRIORITY) {\n    const hit = action_values.find(av => av?.action_type === t);\n    if (!hit) continue;\n    const winSum = sumWindows(hit);\n    if (winSum > 0) return winSum;                        // quando vier por janelas\n    if (hit.value != null) return Number(hit.value) || 0; // quando vier value agregado\n  }\n  return 0;\n}\n\n/* ---- ROAS (como fallback) ---- */\nfunction pickRoas(purchase_roas_arr = []) {\n  if (!Array.isArray(purchase_roas_arr)) return 0;\n  const prio = ['omni_purchase', 'purchase'];\n  let chosen = purchase_roas_arr.find(x => prio.includes(x?.action_type)) || purchase_roas_arr[0];\n  if (!chosen) return 0;\n  const winSum = sumWindows(chosen);\n  if (winSum > 0) return winSum;\n  return Number(chosen.value || 0);\n}\n\n/* ---- Colunas do DB (ordem e defaults) ---- */\nconst DB_COLS_ORDER = [\n  'dt',\n  'ad_id',\n  'campaign_id',\n  'campaign_name',\n  'adset_id',\n  'adset_name',\n  'ad_name',\n  'objetivo',\n  'valor_gasto',\n  'impressoes',\n  'cliques_totais',\n  'date_start',\n  'date_stop',\n  'alcance',\n  'cliques_link',\n  'cliques_link_unicos',\n  'ctr_link',\n  'cpc_link',\n  'engajamento_total',\n  'curtidas',\n  'comentarios',\n  'compartilhamentos',\n  'salvamentos',\n  'visitas_perfil',\n  'thruplays',\n  'video_p75',\n  'tempo_medio_video',\n  'visualizacoes_video',\n  'play_video',\n  'page_view',\n  'leads',\n  'compras',\n  'add_carrinho',\n  'inicio_checkout',\n  'leads_pixel',\n  'buscas',\n  'connect_rate',\n  'conversas_iniciadas',\n  'custo_por_conversa',\n  'valor_receita'\n];\n\n/* Defaults por tipo */\nconst DEFAULTS = {\n  dt: '', ad_id: '', campaign_id: '', campaign_name: '',\n  adset_id: '', adset_name: '', ad_name: '', objetivo: '',\n  valor_gasto: '0', impressoes: '0', cliques_totais: '0',\n  date_start: '', date_stop: '', alcance: '0',\n  cliques_link: '0', cliques_link_unicos: '0',\n  ctr_link: '0', cpc_link: '0',\n  engajamento_total: '0', curtidas: '0', comentarios: '0', compartilhamentos: '0', salvamentos: '0',\n  visitas_perfil: '0', thruplays: '0', video_p75: '0', tempo_medio_video: '0',\n  visualizacoes_video: '0', play_video: '0', page_view: '0',\n  leads: '0', compras: '0', add_carrinho: '0', inicio_checkout: '0',\n  leads_pixel: '0', buscas: '0',\n  connect_rate: '0', conversas_iniciadas: '0', custo_por_conversa: '0',\n  valor_receita: '0'\n};\n\n/* ---- Entrada: suporta paginação (várias páginas = vários items) ---- */\nconst linhas = items.flatMap(i => i.json?.data ?? []);\n\nconst anuncios = [];\nconst dts = new Set();\n\nfor (const linha of linhas) {\n  const {\n    actions = [],\n    action_values = [],\n    purchase_roas = [],\n    results = [],\n    ...base\n  } = linha;\n\n  // Começa com todos os defaults (garante presença de 100% das colunas)\n  const temp = { ...DEFAULTS };\n\n  // IDs e datas\n  ['campaign_id','campaign_name','adset_id','adset_name','ad_id','ad_name','date_start','date_stop']\n    .forEach(k => { if (base[k] !== undefined) temp[k] = String(base[k]); });\n\n  // dt = date_start (usa para PK)\n  if (base.date_start) {\n    temp.dt = String(base.date_start);\n    dts.add(temp.dt);\n  }\n\n  // Objective → 'objetivo' (com renomeios pontuais)\n  if (base.objective !== undefined) {\n    const obj = String(base.objective);\n    temp.objetivo = (obj === 'LINK_CLICKS') ? 'impulsionar'\n                   : (obj === 'OUTCOME_ENGAGEMENT') ? 'engajamento'\n                   : obj;\n  }\n\n  // Fields diretos (convertendo arrays/objetos para .value)\n  Object.entries(mapFields).forEach(([orig, alias]) => {\n    if (base[orig] !== undefined) {\n      let v = base[orig];\n      if (Array.isArray(v))           v = v.length ? v[0]?.value ?? 0 : 0;\n      else if (typeof v === 'object') v = v?.value ?? 0;\n      temp[alias] = String(v);\n    }\n  });\n\n  /* FLAGS de resultados (usadas para dedupe com actions) */\n  let temResultadosMsgConv = false;\n  let temResultadosPerfil  = false;\n\n  // Results → perfil/msgs (quando aplicável)\n  if (Array.isArray(results) && results.length) {\n    // Perfil: só usamos resultados de perfil para campanhas de tráfego (impulsionar/link_clicks)\n    if (temp.objetivo === 'impulsionar') {\n      let somaPerfil = 0;\n      for (const r of results) {\n        const ind = r?.indicator;\n        if (!ind || !PROFILE_RESULT_INDICATORS.has(ind)) continue;\n        const vals = Array.isArray(r.values) ? r.values : [];\n        for (const v of vals) {\n          somaPerfil += Number(v?.value ?? 0);\n        }\n      }\n      if (somaPerfil) {\n        temResultadosPerfil = true;\n        const atualVP = Number(temp.visitas_perfil || 0);\n        temp.visitas_perfil = String(atualVP + somaPerfil);\n      }\n    }\n\n    // Conversas iniciadas por mensagens\n    let somaConv = 0;\n    for (const r of results) {\n      if (r?.indicator !== MSG_RESULT_INDICATOR) continue;\n      const vals = Array.isArray(r.values) ? r.values : [];\n      for (const v of vals) {\n        somaConv += Number(v?.value ?? 0);\n      }\n    }\n    if (somaConv) {\n      temResultadosMsgConv = true;\n      const atualConv = Number(temp.conversas_iniciadas || 0);\n      temp.conversas_iniciadas = String(atualConv + somaConv);\n    }\n  }\n\n  /* Dedupe omni vs não-omni (para compras/checkout/pageview) */\n  const types = new Set(actions.map(a => a.action_type));\n  const hasOmniPurchase          = types.has('omni_purchase');\n  const hasOmniAddToCart         = types.has('omni_add_to_cart');\n  const hasOmniInitiatedCheckout = types.has('omni_initiated_checkout');\n  const hasOmniLPV               = types.has('omni_landing_page_view');\n\n  // Dedupe entre fields e actions:\n  const hasInlineLinkClicks = base.inline_link_clicks !== undefined;\n\n  // Soma actions → colunas do DB (respeitando regras de dedupe)\n  for (const { action_type, value } of actions) {\n    // 1) Evita duplicar cliques de link:\n    if (action_type === 'link_click' && hasInlineLinkClicks) continue;\n\n    // 2) Evita duplicar conversas iniciadas:\n    if (temResultadosMsgConv && action_type === 'onsite_conversion.messaging_conversation_started_7d') continue;\n\n    // 3) Evita duplicar visitas de perfil:\n    if (temResultadosPerfil && action_type === 'profile_visit') continue;\n\n    // 4) Dedupe omni_* vs não-omni\n    if (hasOmniPurchase && action_type === 'purchase') continue;\n    if (hasOmniAddToCart && action_type === 'add_to_cart') continue;\n    if (hasOmniInitiatedCheckout && action_type === 'initiate_checkout') continue;\n    if (hasOmniLPV && action_type === 'landing_page_view') continue;\n\n    const alias = mapActions[action_type];\n    if (!alias) continue;\n    const atual = Number(temp[alias] || 0);\n    temp[alias] = String(atual + Number(value || 0));\n  }\n\n  // KPIs derivados\n  const clicksLink = Number(temp.cliques_link || 0);\n  const pageView   = Number(temp.page_view || 0);\n  const conversas  = Number(temp.conversas_iniciadas || 0);\n  const spend      = Number(temp.valor_gasto || 0);\n\n  temp.connect_rate       = clicksLink ? String(pageView / clicksLink) : '0';\n  temp.custo_por_conversa = conversas ? String(spend / conversas)     : '0';\n\n  // Receita: action_values (janelas > value) → fallback purchase_roas × spend\n  let receita = pickRevenue(action_values);\n  if (!receita && Array.isArray(purchase_roas) && purchase_roas.length && spend) {\n    const roas = pickRoas(purchase_roas);\n    if (roas) receita = spend * roas;\n  }\n  temp.valor_receita = String(receita || 0); // sempre presente\n\n  // ---- Filtro pós-fetch: descarta linhas 100% vazias (opcional) ----\n  if (DESCARTAR_VAZIOS) {\n    const temReceita = Number(temp.valor_receita) > 0;\n    const temEntrega = (Number(temp.valor_gasto) > 0) || (Number(temp.impressoes) > 0);\n    const temAcoes   = (Number(temp.compras) > 0) || (Number(temp.add_carrinho) > 0) || (Number(temp.inicio_checkout) > 0);\n    if (!(temReceita || temEntrega || temAcoes)) continue;\n  }\n\n  // Só guarda se PK mínima existir (evita problemas)\n  if (!temp.dt || !temp.ad_id) continue;\n\n  // Emite TODAS as colunas, na ordem do DB, mas em um array\n  const row = {};\n  DB_COLS_ORDER.forEach(col => { row[col] = temp[col]; });\n  anuncios.push(row);\n}\n\n// Se não sobrou nada, não retorna item\nif (!anuncios.length) {\n  return [];\n}\n\n// dt \"global\": se todas as linhas forem do mesmo dia, usa esse\nlet dtGlobal = '';\nif (dts.size === 1) {\n  dtGlobal = [...dts][0];\n}\n\nreturn [\n  {\n    json: {\n      dt: dtGlobal,\n      anuncios\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        368
+      ],
+      "id": "5e063db5-a270-4dd2-b6c7-49239df0aac4",
+      "name": "trata_metricas",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * salvar_supabase\n * Agrega os dados do trata_metricas e faz upsert em:\n *   - ad_insights (nível conta, por dia)\n *   - campaign_insights (nível campanha, por dia)\n *\n * Configurar no n8n:\n *   Settings > Credentials > HTTP Header Auth\n *   Nome: \"Supabase Service Key\"\n *   Header: apikey   Value: <service_role_key>\n */\n\nconst SUPABASE_URL = 'https://gvixpyundmdzogyfszzd.supabase.co';\n// ⚠️ Substitua pelo service_role_key — NÃO use a anon key aqui\n// Configure em: n8n Credentials > HTTP Header Auth > \"Supabase Service Key\"\nconst SERVICE_KEY  = $credentials?.supabaseServiceKey?.value ?? '';\n\nconst actId  = $('Loop Over Items').first().json.conta_anuncios; // ex: act_123456\nconst input  = items[0]?.json ?? {};\nconst anuncios = Array.isArray(input.anuncios) ? input.anuncios : [];\n\nif (!anuncios.length) return items; // nada a salvar, passa adiante\n\n// ── 1. Busca client_id UUID pelo act_id ──\nasync function getClientId(actId) {\n  const res = await fetch(\n    `${SUPABASE_URL}/rest/v1/clients?act_id=eq.${encodeURIComponent(actId)}&select=id&limit=1`,\n    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }\n  );\n  const rows = await res.json();\n  return rows?.[0]?.id ?? null;\n}\n\n// ── 2. Agrega ao nível conta (um row por dia) ──\nfunction agregarConta(anuncios) {\n  const byDate = {};\n  for (const ad of anuncios) {\n    const d = ad.date_start || ad.dt;\n    if (!d) continue;\n    if (!byDate[d]) byDate[d] = { date: d, spend: 0, impressions: 0, reach: 0, clicks: 0, leads: 0, revenue: 0 };\n    byDate[d].spend       += Number(ad.valor_gasto   || 0);\n    byDate[d].impressions += Number(ad.impressoes    || 0);\n    byDate[d].reach       += Number(ad.alcance       || 0);\n    byDate[d].clicks      += Number(ad.cliques_totais|| 0);\n    byDate[d].leads       += Math.max(Number(ad.leads || 0), Number(ad.leads_pixel || 0));\n    byDate[d].revenue     += Number(ad.valor_receita || 0);\n  }\n  return Object.values(byDate).map(r => ({\n    ...r,\n    roas: r.spend > 0 && r.revenue > 0 ? r.revenue / r.spend : null,\n    cpl:  r.leads > 0 ? r.spend / r.leads : null,\n    ctr:  r.impressions > 0 ? (r.clicks / r.impressions) * 100 : null,\n    revenue: r.revenue > 0 ? r.revenue : null,\n  }));\n}\n\n// ── 3. Agrega ao nível campanha (um row por campanha por dia) ──\nfunction agregarCampanhas(anuncios) {\n  const map = {};\n  for (const ad of anuncios) {\n    const key = `${ad.campaign_id}__${ad.date_start || ad.dt}`;\n    if (!map[key]) map[key] = {\n      campaign_id:   ad.campaign_id,\n      campaign_name: ad.campaign_name,\n      date:          ad.date_start || ad.dt,\n      spend: 0, impressions: 0, clicks: 0, leads: 0,\n      status: 'ACTIVE',\n    };\n    map[key].spend       += Number(ad.valor_gasto    || 0);\n    map[key].impressions += Number(ad.impressoes     || 0);\n    map[key].clicks      += Number(ad.cliques_totais || 0);\n    map[key].leads       += Math.max(Number(ad.leads || 0), Number(ad.leads_pixel || 0));\n  }\n  return Object.values(map).map(r => ({\n    ...r,\n    roas: null,\n    cpl:  r.leads > 0 ? r.spend / r.leads : null,\n  }));\n}\n\n// ── 4. Upsert para Supabase ──\nasync function upsert(table, rows) {\n  if (!rows.length) return;\n  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {\n    method: 'POST',\n    headers: {\n      apikey: SERVICE_KEY,\n      Authorization: `Bearer ${SERVICE_KEY}`,\n      'Content-Type': 'application/json',\n      Prefer: 'resolution=merge-duplicates',\n    },\n    body: JSON.stringify(rows),\n  });\n  if (!res.ok) {\n    const err = await res.text();\n    console.error(`Erro upsert ${table}:`, err);\n  }\n}\n\n// ── Execução ──\nconst clientId = await getClientId(actId);\nif (!clientId) {\n  console.warn(`cliente não encontrado no Supabase para act_id: ${actId}`);\n  return items; // passa adiante sem salvar\n}\n\nconst adRows = agregarConta(anuncios).map(r => ({ ...r, client_id: clientId }));\nconst campRows = agregarCampanhas(anuncios).map(r => ({ ...r, client_id: clientId }));\n\nawait Promise.all([\n  upsert('ad_insights',       adRows),\n  upsert('campaign_insights', campRows),\n]);\n\n// Passa os dados originais adiante para o monta_metricas\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        368
+      ],
+      "id": "supabase-upsert-ads",
+      "name": "salvar_supabase",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Node: monta_relatorio_whatsapp\n *\n * Entrada: 1 item com { dt?, date_start?, date_stop?, anuncios: [...] }\n *\n * Parâmetros externos (do Loop Over Items):\n *   - cliente: nome do cliente (ex: \"NM MULTIMARCAS\")\n *\n * Saída: 1 item com { dt, date_start, date_stop, periodo_dias, is_periodo,\n *                     cliente, totais, campanhas, mensagem_whatsapp }\n *\n * Detecta automaticamente se o input é diário (date_start === date_stop ou só dt)\n * ou semanal/período (date_start !== date_stop) e ajusta títulos e narrativa.\n */\n\n//////////////////////////////////////\n// 1) Lê parâmetros                 //\n//////////////////////////////////////\n\nconst cliente = $('Loop Over Items').first().json.cliente || 'CLIENTE';\n\n//////////////////////////////////////\n// 2) Lê input                      //\n//////////////////////////////////////\n\nif (!items.length) return items;\n\nconst input = items[0].json || {};\nconst anuncios = Array.isArray(input.anuncios) ? input.anuncios : [];\n\nif (!anuncios.length) return items;\n\n// Detecta período: tenta pegar de date_start/date_stop do primeiro anúncio,\n// depois do input, depois cai no dt antigo (modo diário legado)\nconst primeiroAd = anuncios[0] || {};\nconst dateStart = primeiroAd.date_start || input.date_start || input.dt || '';\nconst dateStop  = primeiroAd.date_stop  || input.date_stop  || input.dt || '';\nconst dt = input.dt || dateStart;\n\n// É período (semanal ou qualquer range > 1 dia) se date_start != date_stop\nconst isPeriodo = dateStart && dateStop && dateStart !== dateStop;\n\n//////////////////////////////////////\n// 3) Helpers                       //\n//////////////////////////////////////\n\nconst MESES_PT = [\n  'janeiro','fevereiro','março','abril','maio','junho',\n  'julho','agosto','setembro','outubro','novembro','dezembro'\n];\n\nfunction formatarDataPt(isoDate) {\n  if (!isoDate) return '';\n  const [y, m, d] = isoDate.split('-').map(Number);\n  if (!y || !m || !d) return isoDate;\n  return `${String(d).padStart(2,'0')} de ${MESES_PT[m-1]} de ${y}`;\n}\n\nfunction formatarPeriodoPt(iso1, iso2) {\n  if (!iso1 || !iso2) return '';\n  if (iso1 === iso2) return formatarDataPt(iso1);\n\n  const [y1, m1, d1] = iso1.split('-').map(Number);\n  const [y2, m2, d2] = iso2.split('-').map(Number);\n\n  // Mesmo mês e ano: \"30 a 05 de abril de 2026\"\n  if (y1 === y2 && m1 === m2) {\n    return `${String(d1).padStart(2,'0')} a ${String(d2).padStart(2,'0')} de ${MESES_PT[m2-1]} de ${y2}`;\n  }\n  // Meses diferentes, mesmo ano: \"30 de março a 05 de abril de 2026\"\n  if (y1 === y2) {\n    return `${String(d1).padStart(2,'0')} de ${MESES_PT[m1-1]} a ${String(d2).padStart(2,'0')} de ${MESES_PT[m2-1]} de ${y2}`;\n  }\n  // Anos diferentes: data completa dos dois\n  return `${formatarDataPt(iso1)} a ${formatarDataPt(iso2)}`;\n}\n\nfunction calcularDias(iso1, iso2) {\n  if (!iso1 || !iso2) return 1;\n  const d1 = new Date(iso1);\n  const d2 = new Date(iso2);\n  const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;\n  return diff > 0 ? diff : 1;\n}\n\nfunction formatarMoeda(num) {\n  const n = Number(num || 0);\n  return `R$ ${n.toFixed(2).replace('.', ',')}`;\n}\n\nfunction formatarNumero(num) {\n  const n = Number(num || 0);\n  if (Number.isInteger(n) && Math.abs(n) >= 1000) {\n    return n.toLocaleString('pt-BR');\n  }\n  return String(n);\n}\n\nfunction formatarRoas(num) {\n  const n = Number(num || 0);\n  return `${n.toFixed(2).replace('.', ',')}x`;\n}\n\n// Limpa o nome da campanha removendo prefixos tipo \"00 - [ABO] \"\nfunction limparNomeCampanha(nome) {\n  if (!nome) return '';\n  return nome\n    .replace(/^\\d+\\s*-\\s*/, '')           // tira \"00 - \"\n    .replace(/\\[ABO\\]\\s*/gi, '')          // tira [ABO]\n    .replace(/\\[CBO\\]\\s*/gi, '')          // tira [CBO]\n    .trim();\n}\n\n//////////////////////////////////////\n// 4) Agrupa por campanha           //\n//////////////////////////////////////\n\nconst campanhasMap = {};\n\nfor (const ad of anuncios) {\n  const cid = ad.campaign_id || ad.campaign_name || 'unknown';\n\n  if (!campanhasMap[cid]) {\n    campanhasMap[cid] = {\n      campaign_id: ad.campaign_id,\n      campaign_name: ad.campaign_name,\n      campaign_name_limpo: limparNomeCampanha(ad.campaign_name),\n      objetivo: ad.objetivo || '',\n      valor_gasto: 0,\n      impressoes: 0,\n      alcance: 0,\n      cliques_link: 0,\n      visitas_perfil: 0,\n      engajamento_total: 0,\n      compras: 0,\n      valor_receita: 0,\n      conversas_iniciadas: 0,\n    };\n  }\n\n  const c = campanhasMap[cid];\n  c.valor_gasto         += Number(ad.valor_gasto || 0);\n  c.impressoes          += Number(ad.impressoes || 0);\n  c.alcance             += Number(ad.alcance || 0);\n  c.cliques_link        += Number(ad.cliques_link || 0);\n  c.visitas_perfil      += Number(ad.visitas_perfil || 0);\n  c.engajamento_total   += Number(ad.engajamento_total || 0);\n  c.compras             += Number(ad.compras || 0);\n  c.valor_receita       += Number(ad.valor_receita || 0);\n  c.conversas_iniciadas += Number(ad.conversas_iniciadas || 0);\n}\n\n// calcula KPIs derivados por campanha\nconst campanhas = Object.values(campanhasMap).map(c => {\n  c.roas = c.valor_gasto > 0 ? (c.valor_receita / c.valor_gasto) : 0;\n  c.cpm  = c.impressoes > 0 ? (c.valor_gasto / c.impressoes * 1000) : 0;\n  return c;\n});\n\n//////////////////////////////////////\n// 5) Classifica campanhas por tipo //\n//////////////////////////////////////\n\nconst campanhasVenda = campanhas\n  .filter(c => c.objetivo === 'OUTCOME_SALES' && c.valor_gasto > 0)\n  .sort((a, b) => b.roas - a.roas); // melhor ROAS primeiro\n\nconst campanhasTrafego = campanhas\n  .filter(c => (c.objetivo === 'impulsionar' || c.objetivo === 'LINK_CLICKS') && c.valor_gasto > 0)\n  .sort((a, b) => b.valor_gasto - a.valor_gasto);\n\nconst campanhasAwareness = campanhas\n  .filter(c => c.objetivo === 'OUTCOME_AWARENESS' && c.valor_gasto > 0)\n  .sort((a, b) => b.alcance - a.alcance);\n\n//////////////////////////////////////\n// 6) Totais gerais                 //\n//////////////////////////////////////\n\nconst totais = {\n  valor_gasto:    campanhas.reduce((s,c) => s + c.valor_gasto, 0),\n  impressoes:     campanhas.reduce((s,c) => s + c.impressoes, 0),\n  alcance:        campanhas.reduce((s,c) => s + c.alcance, 0),\n  compras:        campanhas.reduce((s,c) => s + c.compras, 0),\n  valor_receita:  campanhas.reduce((s,c) => s + c.valor_receita, 0),\n};\ntotais.roas_geral = totais.valor_gasto > 0 ? (totais.valor_receita / totais.valor_gasto) : 0;\n\n// ROAS médio das campanhas de venda (só pra narrativa)\nconst roasMedioVenda = campanhasVenda.length\n  ? campanhasVenda.reduce((s,c) => s + c.roas, 0) / campanhasVenda.length\n  : 0;\n\n//////////////////////////////////////\n// 7) Monta mensagem WhatsApp       //\n//////////////////////////////////////\n\nconst linhas = [];\n\n// Labels dinâmicos conforme o período\nconst tituloRelatorio = isPeriodo ? 'Relatório Semanal' : 'Relatório Diário';\nconst labelData       = isPeriodo ? 'Período' : 'Data';\nconst textoData       = isPeriodo\n  ? formatarPeriodoPt(dateStart, dateStop)\n  : formatarDataPt(dt);\nconst destaqueLabel   = isPeriodo ? 'Destaque da Semana' : 'Destaque do Dia';\nconst melhorLabel     = isPeriodo ? 'da semana' : 'do dia';\n\n// Cabeçalho\nlinhas.push(`📊 *${tituloRelatorio} – ${cliente}*`);\nlinhas.push(`📅 ${labelData}: ${textoData}`);\nlinhas.push(`💰 Investimento: ${formatarMoeda(totais.valor_gasto)}`);\nlinhas.push(`💵 Receita gerada: ${formatarMoeda(totais.valor_receita)}`);\nlinhas.push(`📈 ROAS geral: ${formatarRoas(totais.roas_geral)}`);\nlinhas.push(`👥 Alcance: ${formatarNumero(totais.alcance)} pessoas`);\nlinhas.push(`📲 Impressões: ${formatarNumero(totais.impressoes)}`);\nlinhas.push('');\n\n// Seção de vendas\nif (campanhasVenda.length) {\n  linhas.push(`🎯 *${destaqueLabel} – Campanhas de Vendas*`);\n  linhas.push('');\n\n  if (roasMedioVenda >= 5) {\n    linhas.push(`As campanhas de venda seguem performando muito bem, com ROAS médio de ${formatarRoas(roasMedioVenda)}.`);\n  } else if (roasMedioVenda >= 2) {\n    linhas.push(`As campanhas de venda seguem trazendo retorno positivo, com ROAS médio de ${formatarRoas(roasMedioVenda)}.`);\n  } else {\n    linhas.push(`Acompanhando de perto as campanhas de venda para otimizar o retorno.`);\n  }\n  linhas.push('');\n\n  campanhasVenda.forEach((c, idx) => {\n    const destaque = idx === 0 ? ' 🏆' : '';\n    linhas.push(`🔹 *Campanha ${c.campaign_name_limpo}*${destaque}`);\n    linhas.push(`💰 Investimento: ${formatarMoeda(c.valor_gasto)}`);\n    linhas.push(`🛒 ${c.compras} ${c.compras === 1 ? 'venda realizada' : 'vendas realizadas'}`);\n    linhas.push(`💵 Receita gerada: ${formatarMoeda(c.valor_receita)}`);\n    linhas.push(`📈 ROAS: ${formatarRoas(c.roas)}`);\n    if (idx === 0 && campanhasVenda.length > 1) {\n      linhas.push(`✨ Melhor campanha ${melhorLabel} em retorno`);\n    }\n    linhas.push('');\n  });\n}\n\n// Seção de tráfego/seguidores\nif (campanhasTrafego.length) {\n  linhas.push(`💬 *Geração de Seguidores e Engajamento*`);\n  linhas.push('');\n\n  if (campanhasTrafego.length === 1) {\n    const c = campanhasTrafego[0];\n    linhas.push(`🔹 *Campanha ${c.campaign_name_limpo}*`);\n    linhas.push(`💰 Investimento: ${formatarMoeda(c.valor_gasto)}`);\n    linhas.push(`👤 ${formatarNumero(c.visitas_perfil)} visitas ao perfil`);\n    linhas.push(`📲 Alta taxa de engajamento com os criativos`);\n    linhas.push('');\n  } else {\n    const trafTotal = {\n      valor_gasto: campanhasTrafego.reduce((s,c) => s + c.valor_gasto, 0),\n      visitas_perfil: campanhasTrafego.reduce((s,c) => s + c.visitas_perfil, 0),\n      cliques_link: campanhasTrafego.reduce((s,c) => s + c.cliques_link, 0),\n    };\n    const principal = campanhasTrafego[0];\n    linhas.push(`🔹 *Campanha ${principal.campaign_name_limpo}*`);\n    linhas.push(`💰 Investimento: ${formatarMoeda(trafTotal.valor_gasto)}`);\n    linhas.push(`👤 ${formatarNumero(trafTotal.visitas_perfil)} visitas ao perfil`);\n    linhas.push(`📲 Alta taxa de engajamento com os criativos`);\n    linhas.push('');\n  }\n}\n\n// Seção de awareness\nif (campanhasAwareness.length) {\n  linhas.push(`👥 *Fortalecimento da Marca*`);\n  linhas.push('');\n\n  campanhasAwareness.forEach(c => {\n    linhas.push(`🔹 *Campanha ${c.campaign_name_limpo}*`);\n    linhas.push(`💰 Investimento: ${formatarMoeda(c.valor_gasto)}`);\n    linhas.push(`👥 ${formatarNumero(c.alcance)} pessoas alcançadas`);\n    linhas.push(`💵 CPM: ${formatarMoeda(c.cpm)}`);\n    linhas.push('');\n  });\n\n  linhas.push(`Seguimos alimentando os públicos quentes que impactam diretamente nas vendas.`);\n}\n\nconst mensagem_whatsapp = linhas.join('\\n').trim();\n\n//////////////////////////////////////\n// 8) Saída                         //\n//////////////////////////////////////\n\nreturn [{\n  json: {\n    dt,\n    date_start: dateStart,\n    date_stop: dateStop,\n    periodo_dias: calcularDias(dateStart, dateStop),\n    is_periodo: isPeriodo,\n    cliente,\n    totais,\n    campanhas,\n    campanhas_venda: campanhasVenda,\n    campanhas_trafego: campanhasTrafego,\n    campanhas_awareness: campanhasAwareness,\n    mensagem_whatsapp\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2176,
+        368
+      ],
+      "id": "11b3b7ea-d2e7-4e79-8bd0-602c59771bd6",
+      "name": "monta_metricas"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Loop Over Items').item.json.server_url }}message/sendText/{{ $('Loop Over Items').item.json.instancia }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $json.mensagem_whatsapp }}"
+            },
+            {
+              "name": "number",
+              "value": "={{ $('Loop Over Items').item.json.numero }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ce851dac-f314-42a5-bb50-127abda53450",
+      "name": "send_desempenho",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2384,
+        432
+      ],
+      "retryOnFail": false,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "get_clientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_clientes": {
+      "main": [
+        [
+          {
+            "node": "identificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "identificador": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "insights_meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "insights_meta": {
+      "main": [
+        [
+          {
+            "node": "teve_impressoes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "teve_impressoes": {
+      "main": [
+        [
+          {
+            "node": "trata_metricas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "trata_metricas": {
+      "main": [
+        [
+          {
+            "node": "salvar_supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "salvar_supabase": {
+      "main": [
+        [
+          {
+            "node": "monta_metricas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "monta_metricas": {
+      "main": [
+        [
+          {
+            "node": "send_desempenho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_desempenho": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "eb30da68af45ea9c261bec26384aa926fcec273c49e378f9c7e361a08c098cb1"
+  }
+}

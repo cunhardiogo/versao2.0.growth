@@ -1,0 +1,3294 @@
+=== src/App.css ===
+/* App.css — unused, styles moved to index.css */
+
+=== src/App.tsx ===
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { useAuth } from './hooks/useAuth'
+import { AppLayout } from './components/layout/AppLayout'
+import { Login } from './pages/Login'
+import { Dashboard } from './pages/Dashboard'
+import { Faturamento } from './pages/Faturamento'
+import { Marketing } from './pages/Marketing'
+import { Instagram } from './pages/Instagram'
+import { Metas } from './pages/Metas'
+import { TimelinePage } from './pages/TimelinePage'
+import { Clientes } from './pages/Clientes'
+import { ClienteDetalhe } from './pages/ClienteDetalhe'
+
+function ProtectedRoutes() {
+  const { profile, loading } = useAuth()
+  if (loading) {
+    return (
+      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', color: 'var(--text-3)', fontSize: 13 }}>
+        Carregando...
+      </div>
+    )
+  }
+  if (!profile) return <Navigate to="/login" replace />
+  return <AppLayout profile={profile} />
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route element={<ProtectedRoutes />}>
+          <Route path="/"            element={<Dashboard />} />
+          <Route path="/faturamento" element={<Faturamento />} />
+          <Route path="/marketing"   element={<Marketing />} />
+          <Route path="/instagram"   element={<Instagram />} />
+          <Route path="/metas"       element={<Metas />} />
+          <Route path="/timeline"    element={<TimelinePage />} />
+          <Route path="/clientes"            element={<Clientes />} />
+          <Route path="/clientes/:actId"   element={<ClienteDetalhe />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+=== src/components/dashboard/GoalProgress.tsx ===
+import type { Goal } from '../../types'
+import { AnimatedEntry } from '../ui/AnimatedEntry'
+import { EmptyState } from '../ui/EmptyState'
+
+interface Props { goals: Goal[] }
+
+function colorOf(pct: number) {
+  if (pct >= 85) return 'var(--green)'
+  if (pct >= 60) return 'var(--amber)'
+  if (pct >= 40) return 'var(--orange)'
+  return 'var(--red)'
+}
+
+function fmtVal(v: number, g: Goal) {
+  if (g.category === 'revenue') return `R$ ${(v / 1000).toFixed(0)}k`
+  if (g.category === 'roas')    return `${v.toFixed(2)}x`
+  return v.toLocaleString('pt-BR')
+}
+
+function GoalRow({ goal, index }: { goal: Goal; index: number }) {
+  const pct = Math.min(100, (goal.current / goal.target) * 100)
+  const color = colorOf(pct)
+
+  return (
+    <AnimatedEntry delay={150 + index * 80}>
+      <div style={{
+        padding: 'var(--space-4)',
+        background: 'var(--elevated)',
+        borderRadius: 'var(--radius-md)',
+        border: '1px solid var(--border)',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <span style={{ fontSize: 18 }}>{goal.icon}</span>
+          <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500, color: 'var(--text-1)' }}>{goal.title}</span>
+          <span style={{
+            fontSize: 'var(--text-sm)', fontWeight: 700, color,
+            background: color + '15',
+            padding: '2px 8px', borderRadius: 'var(--radius-sm)',
+            fontFamily: 'Space Mono, monospace',
+          }}>
+            {pct.toFixed(0)}%
+          </span>
+        </div>
+
+        <div style={{ height: 5, background: 'var(--border)', borderRadius: 3, marginBottom: 10, overflow: 'hidden' }}>
+          <div style={{
+            height: '100%', width: `${pct}%`,
+            background: color, borderRadius: 3,
+            transition: 'width 1.2s cubic-bezier(.4,0,.2,1)',
+          }} />
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
+            <span className="font-mono" style={{ fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>
+              {fmtVal(goal.current, goal)}
+            </span>
+            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-3)' }}>/ {fmtVal(goal.target, goal)}</span>
+          </div>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-3)' }}>meta {goal.deadline}</span>
+        </div>
+      </div>
+    </AnimatedEntry>
+  )
+}
+
+export function GoalProgress({ goals }: Props) {
+  return (
+    <div>
+      <p className="section-label">Metas & Progresso</p>
+      <p className="section-title" style={{ marginBottom: 16 }}>Objetivos do Período</p>
+
+      {goals.length === 0 ? (
+        <EmptyState
+          icon="🎯"
+          title="Nenhuma meta ativa"
+          description="As metas do período aparecerão aqui quando forem cadastradas."
+        />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {goals.map((g, i) => <GoalRow key={g.id} goal={g} index={i} />)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+=== src/components/dashboard/HealthScore.tsx ===
+import { useEffect, useState } from 'react'
+import type { HealthBreakdown } from '../../types'
+import { gradeOf } from '../../lib/utils'
+
+interface Props {
+  score: number
+  breakdown: HealthBreakdown[]
+}
+
+const INSIGHTS: Record<string, string> = {
+  'Crescimento de Receita':  'Revise o ticket médio e a taxa de conversão das campanhas ativas.',
+  'Performance de Anúncios': 'Audite os criativos com menor CTR e pause anúncios com ROAS abaixo de 5x.',
+  'Engajamento Instagram':   'Aumente a frequência de Reels e Stories interativos (enquetes, perguntas).',
+  'Conclusão de Metas':      'Verifique as metas com menor progresso e ajuste o prazo ou a estratégia.',
+}
+
+function polarToXY(cx: number, cy: number, r: number, deg: number) {
+  const rad = ((deg - 90) * Math.PI) / 180
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
+}
+function arcPath(cx: number, cy: number, r: number, s: number, e: number) {
+  const a = polarToXY(cx, cy, r, s), b = polarToXY(cx, cy, r, e)
+  return `M ${a.x} ${a.y} A ${r} ${r} 0 ${e - s > 180 ? 1 : 0} 1 ${b.x} ${b.y}`
+}
+
+function Gauge({ score, color }: { score: number; color: string }) {
+  const [val, setVal] = useState(0)
+  const cx = 90, cy = 90, r = 70
+  const start = 135, span = 270
+
+  useEffect(() => {
+    let raf: number, t0: number | null = null
+    const run = (now: number) => {
+      if (!t0) t0 = now
+      const p = Math.min((now - t0) / 1100, 1)
+      setVal(Math.round((1 - Math.pow(1 - p, 3)) * score))
+      if (p < 1) raf = requestAnimationFrame(run)
+    }
+    raf = requestAnimationFrame(run)
+    return () => cancelAnimationFrame(raf)
+  }, [score])
+
+  const trackPath = arcPath(cx, cy, r, start, start + span)
+  const fillPath  = val > 0 ? arcPath(cx, cy, r, start, start + span * (val / 100)) : ''
+
+  return (
+    <svg width="180" height="180" viewBox="0 0 180 180" style={{ display: 'block' }}>
+      <path d={trackPath} fill="none" stroke="var(--border)" strokeWidth="10" strokeLinecap="round" />
+      {fillPath && (
+        <path d={fillPath} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" />
+      )}
+      <text x="90" y="85" textAnchor="middle"
+        style={{ fill: 'var(--text-1)', fontSize: 38, fontWeight: 700, fontFamily: 'Space Mono, monospace' }}>
+        {val}
+      </text>
+      <text x="90" y="105" textAnchor="middle"
+        style={{ fill: 'var(--text-3)', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+        de 100
+      </text>
+    </svg>
+  )
+}
+
+export function HealthScore({ score, breakdown }: Props) {
+  const grade = gradeOf(score)
+  const weakest = [...breakdown].sort((a, b) => a.score - b.score)[0]
+  const insight = weakest ? INSIGHTS[weakest.label] : null
+
+  return (
+    <div className="card" style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column' }}>
+      <p className="section-label">Score de Saúde</p>
+      <p className="section-title" style={{ marginBottom: 20 }}>Diagnóstico</p>
+
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+        <Gauge score={score} color={grade.color} />
+        <span style={{
+          padding: '4px 14px', borderRadius: 20,
+          background: grade.color + '15',
+          border: `1px solid ${grade.color}30`,
+          color: grade.color,
+          fontSize: 'var(--text-sm)', fontWeight: 700, letterSpacing: '.04em',
+        }}>
+          {grade.label}
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: insight ? 20 : 0 }}>
+        {breakdown.map((b, i) => (
+          <div key={i}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+              <span style={{
+                fontSize: 'var(--text-sm)', color: 'var(--text-2)',
+                fontWeight: b.label === weakest?.label ? 600 : 400,
+              }}>
+                {b.label}
+              </span>
+              <span className="font-mono" style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: b.color, fontFamily: 'Space Mono, monospace' }}>
+                {b.score}
+              </span>
+            </div>
+            <div style={{ height: 4, background: 'var(--elevated)', borderRadius: 2, border: '1px solid var(--border)', overflow: 'hidden' }}>
+              <div style={{
+                height: '100%', width: `${b.score}%`,
+                background: b.color, borderRadius: 2,
+                transition: 'width 1.2s cubic-bezier(.4,0,.2,1)',
+              }} />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {insight && weakest && (
+        <div style={{
+          marginTop: 'auto',
+          padding: 'var(--space-3) var(--space-4)',
+          background: 'var(--elevated)',
+          border: '1px solid var(--border)',
+          borderLeft: `3px solid ${weakest.color}`,
+          borderRadius: 'var(--radius-md)',
+        }}>
+          <p style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: weakest.color, marginBottom: 4, letterSpacing: '.04em', textTransform: 'uppercase' }}>
+            Atenção — {weakest.label}
+          </p>
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-2)', lineHeight: 1.5 }}>
+            {insight}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+=== src/components/dashboard/KpiCard.tsx ===
+import { AnimatedEntry } from '../ui/AnimatedEntry'
+
+interface Props {
+  label: string
+  value: number
+  previous: number
+  format?: 'currency' | 'number' | 'decimal'
+  suffix?: string
+  accentClass?: string
+  accent?: string          // color string alternative to accentClass
+  delay?: number
+  goalTarget?: number
+  goalCurrent?: number
+  isLoading?: boolean
+}
+
+function fmt(value: number, format: Props['format'], suffix?: string) {
+  let s: string
+  if (format === 'currency') {
+    s = value >= 1000
+      ? `R$ ${(value / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 })}k`
+      : `R$ ${value.toLocaleString('pt-BR')}`
+  } else if (format === 'decimal') {
+    s = value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  } else {
+    s = value.toLocaleString('pt-BR')
+  }
+  return suffix ? s + suffix : s
+}
+
+export function KpiCard({
+  label, value, previous,
+  format = 'number', suffix,
+  accentClass, accent,
+  delay = 0,
+  goalTarget, goalCurrent,
+  isLoading = false,
+}: Props) {
+  const accentStyle = accent ? { borderTop: `2.5px solid ${accent}` } : undefined
+  const accentCls   = accentClass ?? (accent ? '' : 'card-accent-green')
+  const delta = previous > 0 ? ((value - previous) / previous) * 100 : 0
+  const up = delta >= 0
+  const goalPct = goalTarget != null && goalCurrent != null
+    ? Math.min(100, (goalCurrent / goalTarget) * 100)
+    : null
+
+  if (isLoading) {
+    return (
+      <div className={`card ${accentCls}`} style={{ padding: 'var(--space-5) 22px', display: 'flex', flexDirection: 'column', gap: 14, ...accentStyle }}>
+        <div className="skeleton" style={{ width: 60, height: 10, borderRadius: 'var(--radius-sm)' }} />
+        <div className="skeleton" style={{ width: 100, height: 30, borderRadius: 'var(--radius-sm)' }} />
+        <div className="skeleton" style={{ width: 80, height: 20, borderRadius: 'var(--radius-sm)' }} />
+      </div>
+    )
+  }
+
+  return (
+    <AnimatedEntry delay={delay}>
+      <div
+        className={`card ${accentCls}`}
+        style={{ padding: 'var(--space-5) 22px', display: 'flex', flexDirection: 'column', gap: 14, ...accentStyle }}
+      >
+        <p style={{ fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--text-3)' }}>
+          {label}
+        </p>
+
+        <p className="font-mono" style={{ fontSize: 'var(--text-3xl)', fontWeight: 700, color: 'var(--text-1)', lineHeight: 1, letterSpacing: '-1px' }}>
+          {fmt(value, format, suffix)}
+        </p>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className={`badge ${up ? 'badge-up' : 'badge-down'}`}>
+            {up ? '▲' : '▼'} {Math.abs(delta).toFixed(1)}%
+          </span>
+          <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-3)' }}>vs mês anterior</span>
+        </div>
+
+        {goalPct !== null && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-3)' }}>Meta do período</span>
+              <span style={{
+                fontSize: 'var(--text-xs)', fontWeight: 700,
+                color: goalPct >= 85 ? 'var(--green)' : goalPct >= 60 ? 'var(--amber)' : 'var(--orange)',
+                fontFamily: 'Space Mono, monospace',
+              }}>
+                {goalPct.toFixed(0)}%
+              </span>
+            </div>
+            <div style={{ height: 4, background: 'var(--elevated)', borderRadius: 2, border: '1px solid var(--border)', overflow: 'hidden' }}>
+              <div style={{
+                height: '100%',
+                width: `${goalPct}%`,
+                background: goalPct >= 85 ? 'var(--green)' : goalPct >= 60 ? 'var(--amber)' : 'var(--orange)',
+                borderRadius: 2,
+                transition: 'width 1s cubic-bezier(.4,0,.2,1)',
+              }} />
+            </div>
+          </div>
+        )}
+      </div>
+    </AnimatedEntry>
+  )
+}
+
+=== src/components/dashboard/PeriodComparison.tsx ===
+import { useState } from 'react'
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer,
+} from 'recharts'
+import type { MetricMonth } from '../../types'
+
+interface Props { data: MetricMonth[] }
+
+type M = 'revenue' | 'investment' | 'leads' | 'roas'
+const TABS: { key: M; label: string; color: string; fmt: string }[] = [
+  { key: 'revenue',    label: 'Faturamento', color: 'var(--green)',  fmt: 'currency' },
+  { key: 'investment', label: 'Investimento', color: 'var(--orange)', fmt: 'currency' },
+  { key: 'leads',      label: 'Leads',        color: 'var(--purple)', fmt: 'number'   },
+  { key: 'roas',       label: 'ROAS',         color: 'var(--amber)',  fmt: 'decimal'  },
+]
+
+function tick(v: number, fmt: string) {
+  if (fmt === 'currency') return `R$${(v / 1000).toFixed(0)}k`
+  if (fmt === 'decimal')  return `${v.toFixed(1)}x`
+  return String(v)
+}
+function tip(v: number, fmt: string) {
+  if (fmt === 'currency') return `R$ ${v.toLocaleString('pt-BR')}`
+  if (fmt === 'decimal')  return `${v.toFixed(2)}x`
+  return v.toLocaleString('pt-BR')
+}
+
+const Tip = ({ active, payload, label, fmt }: { active?: boolean; payload?: { value: number; name: string; color: string }[]; label?: string; fmt: string }) => {
+  if (!active || !payload?.length) return null
+  return (
+    <div style={{ background: 'var(--elevated)', border: '1px solid var(--border-hi)', borderRadius: 8, padding: '10px 14px' }}>
+      <p style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 8, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase' }}>{label}</p>
+      {payload.map((p, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: i < payload.length - 1 ? 5 : 0 }}>
+          <div style={{ width: 8, height: 8, borderRadius: 2, background: p.color }} />
+          <span style={{ fontSize: 12, color: 'var(--text-2)' }}>{p.name}:</span>
+          <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>
+            {tip(p.value, fmt)}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function PeriodComparison({ data }: Props) {
+  const [active, setActive] = useState<M>('revenue')
+  const tab = TABS.find(t => t.key === active)!
+
+  const curr = data[data.length - 1]
+  const prev = data[data.length - 2]
+  const delta = ((curr[active] - prev[active]) / prev[active]) * 100
+
+  const chartData = data.slice(1).map((c, i) => ({
+    month: c.month,
+    Atual:    c[active],
+    Anterior: data[i][active],
+  }))
+
+  return (
+    <div className="card" style={{ padding: '24px' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div>
+          <p className="section-label">Comparativo de Períodos</p>
+          <p className="section-title">Evolução Mensal</p>
+        </div>
+        <span className={`badge ${delta >= 0 ? 'badge-up' : 'badge-down'}`}>
+          {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(1)}%
+        </span>
+      </div>
+
+      {/* Metric tabs */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
+        {TABS.map(t => (
+          <button
+            key={t.key}
+            onClick={() => setActive(t.key)}
+            style={{
+              padding: '5px 13px',
+              borderRadius: 6,
+              border: t.key === active ? `1px solid ${t.color}50` : '1px solid var(--border)',
+              background: t.key === active ? `${t.color}15` : 'transparent',
+              color: t.key === active ? t.color : 'var(--text-2)',
+              fontSize: 12.5,
+              fontWeight: t.key === active ? 600 : 400,
+              cursor: 'pointer',
+              transition: 'all .15s',
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Chart */}
+      <ResponsiveContainer width="100%" height={210}>
+        <BarChart data={chartData} barGap={3} barCategoryGap="32%">
+          <CartesianGrid vertical={false} stroke="var(--border)" />
+          <XAxis dataKey="month" tick={{ fill: 'var(--text-3)', fontSize: 11, fontFamily: 'Space Mono, monospace' }} axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={v => tick(v, tab.fmt)} tick={{ fill: 'var(--text-3)', fontSize: 11, fontFamily: 'Space Mono, monospace' }} axisLine={false} tickLine={false} width={56} />
+          <Tooltip content={<Tip fmt={tab.fmt} />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+          <Bar dataKey="Anterior" fill="var(--elevated)" stroke="var(--border-hi)" strokeWidth={1} radius={[3,3,0,0]} />
+          <Bar dataKey="Atual"    fill={tab.color} radius={[3,3,0,0]} opacity={.85} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+=== src/components/dashboard/TimelineSection.tsx ===
+import type { TimelineEvent, TimelineEventType } from '../../types'
+import { AnimatedEntry } from '../ui/AnimatedEntry'
+import { EmptyState } from '../ui/EmptyState'
+
+interface Props { events: TimelineEvent[] }
+
+const CFG: Record<TimelineEventType, { color: string; bg: string; label: string; symbol: string }> = {
+  milestone:   { color: 'var(--amber)',  bg: 'var(--amber2)',  label: 'Marco',       symbol: '⭐' },
+  campaign:    { color: 'var(--purple)', bg: 'var(--purple2)', label: 'Campanha',    symbol: '🚀' },
+  achievement: { color: 'var(--green)',  bg: 'var(--green2)',  label: 'Conquista',   symbol: '🏆' },
+  update:      { color: 'var(--blue)',   bg: 'var(--blue2)',   label: 'Atualização', symbol: '⚡' },
+}
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')
+}
+
+function Event({ event, index, last }: { event: TimelineEvent; index: number; last: boolean }) {
+  const cfg = CFG[event.type]
+
+  return (
+    <AnimatedEntry delay={80 + index * 70} direction="right" style={{ display: 'flex', gap: 0 }}>
+      {/* Date */}
+      <div style={{ width: 62, paddingTop: 1, flexShrink: 0 }}>
+        <span className="font-mono" style={{ fontSize: 10.5, color: 'var(--text-3)', fontFamily: 'Space Mono, monospace', lineHeight: 1.4 }}>
+          {fmtDate(event.date)}
+        </span>
+      </div>
+
+      {/* Spine */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 18, flexShrink: 0 }}>
+        <div style={{
+          width: 9, height: 9, borderRadius: '50%',
+          background: cfg.color, flexShrink: 0, marginTop: 3,
+          border: `2px solid ${cfg.color}40`,
+          zIndex: 1,
+        }} />
+        {!last && <div style={{ flex: 1, width: 1, background: 'var(--border)', minHeight: 12, marginTop: 4 }} />}
+      </div>
+
+      {/* Content */}
+      <div style={{ flex: 1, paddingLeft: 12, paddingBottom: last ? 0 : 18 }}>
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', gap: 4,
+          padding: '2px 7px', borderRadius: 'var(--radius-sm)',
+          background: cfg.bg, border: `1px solid ${cfg.color}20`,
+          marginBottom: 4,
+        }}>
+          <span style={{ fontSize: 9 }}>{cfg.symbol}</span>
+          <span style={{ fontSize: 10, color: cfg.color, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' }}>
+            {cfg.label}
+          </span>
+        </div>
+        <p style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text-1)', marginBottom: 2, lineHeight: 1.35 }}>
+          {event.title}
+        </p>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-3)', lineHeight: 1.5 }}>
+          {event.description}
+        </p>
+      </div>
+    </AnimatedEntry>
+  )
+}
+
+export function TimelineSection({ events }: Props) {
+  return (
+    <div>
+      <p className="section-label">Linha do Tempo</p>
+      <p className="section-title" style={{ marginBottom: 18 }}>Histórico de Crescimento</p>
+
+      {events.length === 0 ? (
+        <EmptyState
+          icon="📅"
+          title="Nenhum evento registrado"
+          description="Marcos, campanhas e conquistas aparecerão aqui."
+        />
+      ) : (
+        events.map((e, i) => (
+          <Event key={e.id} event={e} index={i} last={i === events.length - 1} />
+        ))
+      )}
+    </div>
+  )
+}
+
+=== src/components/layout/AppLayout.tsx ===
+import { Outlet } from 'react-router-dom'
+import { Sidebar } from './Sidebar'
+import type { Profile } from '../../types'
+
+interface Props {
+  profile: Profile
+}
+
+export function AppLayout({ profile }: Props) {
+  return (
+    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: 'var(--bg)' }}>
+      <Sidebar profile={profile} />
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+        <Outlet />
+      </div>
+    </div>
+  )
+}
+
+=== src/components/layout/PageShell.tsx ===
+import { TopBar } from './TopBar'
+import { useAuth } from '../../hooks/useAuth'
+
+interface Props {
+  title: string
+  subtitle?: string
+  children: React.ReactNode
+}
+
+export function PageShell({ title, subtitle, children }: Props) {
+  const { profile } = useAuth()
+  if (!profile) return null
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+      <TopBar profile={profile} title={title} subtitle={subtitle} />
+      <main style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+        {children}
+        <div style={{ height: 4 }} />
+      </main>
+    </div>
+  )
+}
+
+=== src/components/layout/Sidebar.tsx ===
+import { useState } from 'react'
+import { NavLink } from 'react-router-dom'
+import type { Profile } from '../../types'
+
+const NAV = [
+  { path: '/', label: 'Visão Geral', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+      <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    </svg>
+  )},
+  { path: '/faturamento', label: 'Faturamento', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+    </svg>
+  )},
+  { path: '/marketing', label: 'Marketing', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+    </svg>
+  )},
+  { path: '/instagram', label: 'Instagram', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/>
+      <circle cx="17.5" cy="6.5" r=".5" fill="currentColor"/>
+    </svg>
+  )},
+  { path: '/metas', label: 'Metas', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+    </svg>
+  )},
+  { path: '/timeline', label: 'Linha do Tempo', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="3" y1="6" x2="21" y2="6"/>
+      <line x1="3" y1="12" x2="21" y2="12"/>
+      <line x1="3" y1="18" x2="21" y2="18"/>
+    </svg>
+  )},
+  { path: '/clientes', label: 'Clientes', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+      <circle cx="9" cy="7" r="4"/>
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </svg>
+  )},
+]
+
+export function Sidebar({ profile }: { profile: Profile }) {
+  const [collapsed, setCollapsed] = useState(false)
+
+  return (
+    <aside style={{
+      width: collapsed ? 60 : 220,
+      minWidth: collapsed ? 60 : 220,
+      background: 'var(--surface)',
+      borderRight: '1px solid var(--border)',
+      display: 'flex',
+      flexDirection: 'column',
+      transition: 'width .25s cubic-bezier(.4,0,.2,1), min-width .25s',
+      overflow: 'hidden',
+    }}>
+      {/* Wordmark */}
+      <div style={{
+        height: 60,
+        borderBottom: '1px solid var(--border)',
+        display: 'flex',
+        alignItems: 'center',
+        padding: '0 18px',
+        gap: 10,
+        flexShrink: 0,
+      }}>
+        <div style={{
+          width: 28, height: 28,
+          background: 'var(--green)',
+          borderRadius: 7,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          flexShrink: 0,
+        }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.8" strokeLinecap="round">
+            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+          </svg>
+        </div>
+        {!collapsed && (
+          <div>
+            <p className="font-display" style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-1)', lineHeight: 1, letterSpacing: '-.3px' }}>
+              Mindor
+            </p>
+            <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 500, letterSpacing: '.04em', marginTop: 1 }}>
+              Growth Portal
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Nav */}
+      <nav style={{ flex: 1, padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {NAV.map(item => (
+          <NavLink
+            key={item.path}
+            to={item.path}
+            end={item.path === '/'}
+            style={({ isActive }) => ({
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '9px 10px',
+              borderRadius: 8,
+              textDecoration: 'none',
+              color: isActive ? 'var(--green)' : 'var(--text-2)',
+              background: isActive ? 'var(--green2)' : 'transparent',
+              fontWeight: isActive ? 600 : 400,
+              fontSize: 13.5,
+              whiteSpace: 'nowrap',
+              transition: 'all .15s',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+            })}
+          >
+            {item.icon}
+            {!collapsed && item.label}
+          </NavLink>
+        ))}
+      </nav>
+
+      {/* Client chip */}
+      {!collapsed && (
+        <div style={{
+          margin: '0 8px 8px',
+          padding: '10px 12px',
+          background: 'var(--elevated)',
+          borderRadius: 10,
+          border: '1px solid var(--border)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}>
+          <div style={{
+            width: 32, height: 32,
+            borderRadius: 8,
+            background: 'linear-gradient(135deg, var(--purple), var(--blue))',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 11, fontWeight: 700, color: '#fff',
+            flexShrink: 0,
+          }}>
+            {profile.client?.logo ?? profile.client?.name.slice(0, 2)}
+          </div>
+          <div style={{ overflow: 'hidden' }}>
+            <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {profile.client?.name}
+            </p>
+            <p style={{ fontSize: 11, color: 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {profile.client?.niche}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Toggle */}
+      <button
+        onClick={() => setCollapsed(c => !c)}
+        style={{
+          margin: '0 8px 10px',
+          padding: '7px',
+          background: 'transparent',
+          border: '1px solid var(--border)',
+          borderRadius: 8,
+          color: 'var(--text-3)',
+          cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          transition: 'all .15s',
+        }}
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+          {collapsed ? <polyline points="9 18 15 12 9 6"/> : <polyline points="15 18 9 12 15 6"/>}
+        </svg>
+      </button>
+    </aside>
+  )
+}
+
+=== src/components/layout/TopBar.tsx ===
+import type { Profile } from '../../types'
+
+const PERIODS = ['Abr/26', 'Mar/26', 'Fev/26', 'Jan/26']
+
+interface Props {
+  profile: Profile
+  title: string
+  subtitle?: string
+  period?: string
+  onPeriodChange?: (p: string) => void
+}
+
+export function TopBar({ profile, title, subtitle, period = 'Abr/26', onPeriodChange }: Props) {
+  return (
+    <header style={{
+      height: 60,
+      borderBottom: '1px solid var(--border)',
+      display: 'flex',
+      alignItems: 'center',
+      padding: '0 24px',
+      gap: 20,
+      background: 'var(--surface)',
+      flexShrink: 0,
+    }}>
+      {/* Title */}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p className="font-display" style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', lineHeight: 1 }}>
+          {title}
+        </p>
+        {subtitle && (
+          <p style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 3 }}>{subtitle}</p>
+        )}
+      </div>
+
+      {/* Period pills */}
+      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+        {PERIODS.map(p => (
+          <button
+            key={p}
+            onClick={() => onPeriodChange?.(p)}
+            style={{
+              padding: '4px 11px',
+              borderRadius: 6,
+              border: p === period ? '1px solid var(--green)' : '1px solid var(--border)',
+              background: p === period ? 'var(--green2)' : 'transparent',
+              color: p === period ? 'var(--green)' : 'var(--text-3)',
+              fontSize: 11.5,
+              fontWeight: p === period ? 700 : 400,
+              cursor: 'pointer',
+              fontFamily: 'Space Mono, monospace',
+              transition: 'all .15s',
+            }}
+          >
+            {p}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ width: 1, height: 20, background: 'var(--border)', flexShrink: 0 }} />
+
+      {/* User */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+        <div style={{ textAlign: 'right' }}>
+          <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-1)', lineHeight: 1 }}>{profile.name}</p>
+          <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>{profile.email}</p>
+        </div>
+        <div style={{
+          width: 32, height: 32,
+          borderRadius: '50%',
+          background: 'linear-gradient(135deg, var(--green), var(--blue))',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: 11.5, fontWeight: 800, color: '#fff',
+          flexShrink: 0,
+        }}>
+          {profile.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
+        </div>
+      </div>
+    </header>
+  )
+}
+
+=== src/components/ui/AnimatedEntry.tsx ===
+import { useEffect, useState } from 'react'
+
+interface Props {
+  delay?: number
+  direction?: 'up' | 'right'
+  children: React.ReactNode
+  style?: React.CSSProperties
+}
+
+export function AnimatedEntry({ delay = 0, direction = 'up', children, style }: Props) {
+  const [show, setShow] = useState(false)
+
+  useEffect(() => {
+    const t = setTimeout(() => setShow(true), delay)
+    return () => clearTimeout(t)
+  }, [delay])
+
+  const translate = direction === 'up' ? 'translateY(10px)' : 'translateX(8px)'
+
+  return (
+    <div style={{
+      opacity: show ? 1 : 0,
+      transform: show ? 'none' : translate,
+      transition: 'opacity .45s ease, transform .45s ease',
+      ...style,
+    }}>
+      {children}
+    </div>
+  )
+}
+
+=== src/components/ui/ChartTooltip.tsx ===
+interface Entry {
+  value: number
+  name: string
+  color: string
+}
+
+interface Props {
+  active?: boolean
+  payload?: Entry[]
+  label?: string
+  formatValue?: (v: number, name: string) => string
+}
+
+export function ChartTooltip({ active, payload, label, formatValue }: Props) {
+  if (!active || !payload?.length) return null
+
+  return (
+    <div style={{
+      background: 'var(--surface)',
+      border: '1px solid var(--border)',
+      borderRadius: 8,
+      padding: '10px 14px',
+      boxShadow: 'var(--shadow-md)',
+      fontSize: 12,
+      fontFamily: 'DM Sans, sans-serif',
+    }}>
+      {label && (
+        <p style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 6, fontWeight: 600 }}>
+          {label}
+        </p>
+      )}
+      {payload.map((p, i) => (
+        <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: i < payload.length - 1 ? 4 : 0 }}>
+          <div style={{ width: 8, height: 8, borderRadius: 2, background: p.color, flexShrink: 0 }} />
+          <span style={{ color: 'var(--text-2)' }}>{p.name}:</span>
+          <span style={{ fontWeight: 700, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>
+            {formatValue ? formatValue(p.value, p.name) : p.value.toLocaleString('pt-BR')}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+=== src/components/ui/EmptyState.tsx ===
+interface Props {
+  icon?: string
+  title: string
+  description?: string
+  action?: React.ReactNode
+}
+
+export function EmptyState({ icon = '📭', title, description, action }: Props) {
+  return (
+    <div style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 'var(--space-8) var(--space-6)',
+      gap: 'var(--space-3)',
+      textAlign: 'center',
+    }}>
+      <span style={{ fontSize: 36, lineHeight: 1 }}>{icon}</span>
+      <p style={{
+        fontSize: 'var(--text-base)',
+        fontWeight: 600,
+        color: 'var(--text-2)',
+        fontFamily: 'Syne, sans-serif',
+      }}>
+        {title}
+      </p>
+      {description && (
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-3)', maxWidth: 280 }}>
+          {description}
+        </p>
+      )}
+      {action}
+    </div>
+  )
+}
+
+=== src/components/ui/Skeleton.tsx ===
+interface Props {
+  width?: string | number
+  height?: string | number
+  borderRadius?: string | number
+  style?: React.CSSProperties
+}
+
+export function Skeleton({ width = '100%', height = 16, borderRadius, style }: Props) {
+  return (
+    <div
+      className="skeleton"
+      style={{ width, height, borderRadius, ...style }}
+    />
+  )
+}
+
+export function KpiCardSkeleton() {
+  return (
+    <div className="card" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Skeleton width={60} height={10} borderRadius="var(--radius-sm)" />
+      <Skeleton width={100} height={30} borderRadius="var(--radius-sm)" />
+      <Skeleton width={80} height={20} borderRadius="var(--radius-sm)" />
+    </div>
+  )
+}
+
+export function ChartSkeleton({ height = 280 }: { height?: number }) {
+  return (
+    <div className="card" style={{ padding: '22px 20px' }}>
+      <Skeleton width={80} height={10} borderRadius="var(--radius-sm)" style={{ marginBottom: 8 }} />
+      <Skeleton width={140} height={18} borderRadius="var(--radius-sm)" style={{ marginBottom: 24 }} />
+      <Skeleton width="100%" height={height} borderRadius="var(--radius-md)" />
+    </div>
+  )
+}
+
+=== src/components/ui/StatusBadge.tsx ===
+type Variant = 'pago' | 'pendente' | 'ativa' | 'pausada' | 'encerrada' | 'irregular' | string
+
+const STYLES: Record<string, { bg: string; color: string; label?: string }> = {
+  pago:      { bg: 'var(--green2)',  color: 'var(--green)',  label: 'Pago'       },
+  pendente:  { bg: 'var(--amber2)',  color: 'var(--amber)',  label: 'Pendente'   },
+  ativa:     { bg: 'var(--green2)',  color: 'var(--green)',  label: 'Ativa'      },
+  pausada:   { bg: 'var(--amber2)',  color: 'var(--amber)',  label: 'Pausada'    },
+  encerrada: { bg: 'var(--border)',  color: 'var(--text-3)', label: 'Encerrada'  },
+  irregular: { bg: 'var(--amber2)',  color: 'var(--amber)',  label: 'Irregular'  },
+}
+
+interface Props {
+  status: Variant
+  label?: string
+}
+
+export function StatusBadge({ status, label }: Props) {
+  const s = STYLES[status] ?? { bg: 'var(--border)', color: 'var(--text-3)' }
+  return (
+    <span style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      fontSize: 11.5,
+      fontWeight: 600,
+      padding: '3px 8px',
+      borderRadius: 4,
+      background: s.bg,
+      color: s.color,
+      letterSpacing: '.02em',
+    }}>
+      {label ?? s.label ?? status}
+    </span>
+  )
+}
+
+=== src/hooks/useAuth.ts ===
+import { useState } from 'react'
+import type { Profile } from '../types'
+import { mockClient } from '../lib/mockData'
+
+// DEV MODE: bypass Supabase auth — remove before production
+const DEV_MODE = true
+
+const DEV_PROFILE: Profile = {
+  id: 'dev-user',
+  client_id: 'client-001',
+  name: 'Ana Oliveira',
+  email: 'ana@belaforma.com.br',
+  role: 'client',
+  client: mockClient,
+}
+
+export function useAuth() {
+  const [profile] = useState<Profile | null>(DEV_MODE ? DEV_PROFILE : null)
+  const [loading] = useState(false)
+
+  const signIn = async (_email: string, _password: string) => {
+    // TODO: Supabase auth.signInWithPassword
+    return { error: null }
+  }
+
+  const signOut = async () => {
+    // TODO: Supabase auth.signOut
+  }
+
+  return { profile, loading, signIn, signOut }
+}
+
+=== src/hooks/useMetaInsights.ts ===
+import { useState, useEffect } from 'react'
+
+const TOKEN = import.meta.env.VITE_META_ACCESS_TOKEN
+const BASE = 'https://graph.facebook.com/v19.0'
+
+export type DatePreset = 'last_7d' | 'last_30d' | 'this_month' | 'last_month'
+
+export interface MetaInsightsSummary {
+  spend: number
+  impressions: number
+  clicks: number
+  reach: number
+  leads: number
+  cpl: number
+  roas: number
+}
+
+export interface MetaDailyPoint {
+  date: string
+  spend: number
+  impressions: number
+  clicks: number
+}
+
+export interface MetaCampaign {
+  id: string
+  name: string
+  status: string
+  spend: number
+  impressions: number
+  clicks: number
+  leads: number
+  cpl: number
+}
+
+export interface MetaInsightsResult {
+  summary: MetaInsightsSummary | null
+  daily: MetaDailyPoint[]
+  campaigns: MetaCampaign[]
+  loading: boolean
+  error: string | null
+}
+
+function extractLeads(actions?: { action_type: string; value: string }[]): number {
+  if (!actions) return 0
+  // Pega o tipo mais abrangente disponível, evitando dupla contagem
+  const priority = [
+    'onsite_conversion.lead_grouped',
+    'onsite_conversion.lead',
+    'offsite_complete_registration_add_meta_leads',
+    'lead',
+    'offsite_conversion.custom.lead',
+  ]
+  for (const type of priority) {
+    const match = actions.find(a => a.action_type === type)
+    if (match) return Number(match.value)
+  }
+  return 0
+}
+
+export function useMetaInsights(actId: string, datePreset: DatePreset = 'last_30d'): MetaInsightsResult {
+  const [result, setResult] = useState<MetaInsightsResult>({
+    summary: null, daily: [], campaigns: [], loading: true, error: null,
+  })
+
+  useEffect(() => {
+    if (!actId || !TOKEN) return
+    setResult(r => ({ ...r, loading: true, error: null }))
+
+    const fields = 'spend,impressions,clicks,reach,actions,purchase_roas'
+    const summaryUrl = `${BASE}/${actId}/insights?fields=${fields}&date_preset=${datePreset}&access_token=${TOKEN}`
+    const dailyUrl   = `${BASE}/${actId}/insights?fields=spend,impressions,clicks&date_preset=${datePreset}&time_increment=1&access_token=${TOKEN}`
+    const campsUrl   = `${BASE}/${actId}/campaigns?fields=name,status,effective_status,insights.date_preset(${datePreset}){spend,impressions,clicks,actions}&limit=25&access_token=${TOKEN}`
+
+    Promise.all([
+      fetch(summaryUrl).then(r => r.json()),
+      fetch(dailyUrl).then(r => r.json()),
+      fetch(campsUrl).then(r => r.json()),
+    ]).then(([sumRes, dailyRes, campsRes]) => {
+      console.log('[Meta API] summary:', JSON.stringify(sumRes).slice(0, 500))
+      console.log('[Meta API] daily:', JSON.stringify(dailyRes).slice(0, 500))
+      console.log('[Meta API] campaigns:', JSON.stringify(campsRes).slice(0, 800))
+
+      // Detecta erros da Meta API
+      const apiError = sumRes.error ?? dailyRes.error ?? campsRes.error
+      if (apiError) {
+        setResult(r => ({ ...r, loading: false, error: `[Meta ${apiError.code}] ${apiError.message}` }))
+        return
+      }
+
+      const raw = sumRes.data?.[0]
+      const summary: MetaInsightsSummary | null = raw ? (() => {
+        const leads = extractLeads(raw.actions)
+        const spend = Number(raw.spend ?? 0)
+        return {
+          spend,
+          impressions: Number(raw.impressions ?? 0),
+          clicks: Number(raw.clicks ?? 0),
+          reach: Number(raw.reach ?? 0),
+          leads,
+          cpl: leads > 0 ? spend / leads : 0,
+          roas: Number(raw.purchase_roas?.[0]?.value ?? 0),
+        }
+      })() : null
+
+      const daily: MetaDailyPoint[] = (dailyRes.data ?? []).map((d: Record<string, string>) => ({
+        date: d.date_start,
+        spend: Number(d.spend ?? 0),
+        impressions: Number(d.impressions ?? 0),
+        clicks: Number(d.clicks ?? 0),
+      }))
+
+      const campaigns: MetaCampaign[] = (campsRes.data ?? []).map((c: Record<string, unknown>) => {
+        const ci = (c.insights as { data?: Record<string, string>[] } | undefined)?.data?.[0]
+        const leads = extractLeads(ci?.actions as { action_type: string; value: string }[] | undefined)
+        const spend = Number(ci?.spend ?? 0)
+        return {
+          id: c.id as string,
+          name: c.name as string,
+          status: (c.effective_status ?? c.status) as string,
+          spend,
+          impressions: Number(ci?.impressions ?? 0),
+          clicks: Number(ci?.clicks ?? 0),
+          leads,
+          cpl: leads > 0 ? spend / leads : 0,
+        }
+      })
+
+      setResult({ summary, daily, campaigns, loading: false, error: null })
+    }).catch(err => {
+      setResult(r => ({ ...r, loading: false, error: (err as Error).message }))
+    })
+  }, [actId, datePreset])
+
+  return result
+}
+
+=== src/index.css ===
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
+@import "tailwindcss";
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #f0f2f8;
+  --surface:   #ffffff;
+  --elevated:  #f6f7fc;
+  --border:    #e4e7f2;
+  --border-hi: #cdd2e8;
+
+  --text-1: #111827;
+  --text-2: #5b6480;
+  --text-3: #9aa2be;
+
+  --shadow-sm: 0 1px 3px rgba(16,24,64,.06), 0 1px 2px rgba(16,24,64,.04);
+  --shadow-md: 0 4px 12px rgba(16,24,64,.08), 0 1px 4px rgba(16,24,64,.04);
+
+  /* ─── Spacing scale ─── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* ─── Radius scale ─── */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* ─── Typography scale ─── */
+  --text-xs:   11px;
+  --text-sm:   12px;
+  --text-base: 14px;
+  --text-md:   15px;
+  --text-lg:   16px;
+  --text-xl:   20px;
+  --text-2xl:  24px;
+  --text-3xl:  30px;
+
+  --green:  #059669;
+  --green2: rgba(5,150,105,.10);
+  --green3: rgba(5,150,105,.06);
+
+  --orange:  #e85d20;
+  --orange2: rgba(232,93,32,.10);
+
+  --purple:  #6d5acd;
+  --purple2: rgba(109,90,205,.10);
+
+  --amber:  #b8860b;
+  --amber2: rgba(184,134,11,.10);
+
+  --red:  #dc2550;
+  --red2: rgba(220,37,80,.10);
+
+  --blue:  #2563eb;
+  --blue2: rgba(37,99,235,.10);
+}
+
+html, body, #root {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+
+.font-mono    { font-family: 'Space Mono', monospace; }
+.font-display { font-family: 'Syne', sans-serif; }
+
+/* ─── Cards ─── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.card-accent-green  { border-top: 2.5px solid var(--green); }
+.card-accent-orange { border-top: 2.5px solid var(--orange); }
+.card-accent-purple { border-top: 2.5px solid var(--purple); }
+.card-accent-amber  { border-top: 2.5px solid var(--amber); }
+
+/* ─── Labels ─── */
+.section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+.section-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+/* ─── Badges ─── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: 'Space Mono', monospace;
+}
+.badge-up   { background: var(--green2);  color: var(--green); }
+.badge-down { background: var(--red2);    color: var(--red); }
+
+/* ─── Animations ─── */
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(12px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.anim-0 { animation: fadeUp .4s ease both; }
+.anim-1 { animation: fadeUp .4s .07s ease both; }
+.anim-2 { animation: fadeUp .4s .14s ease both; }
+.anim-3 { animation: fadeUp .4s .21s ease both; }
+
+/* ─── Recharts ─── */
+.recharts-default-tooltip {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--shadow-md) !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-size: 12px !important;
+}
+
+/* ─── Skeleton ─── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--elevated) 25%, var(--border) 50%, var(--elevated) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s ease infinite;
+  border-radius: var(--radius-md);
+}
+
+/* ─── Card interactive (hover via CSS) ─── */
+.card-interactive {
+  cursor: pointer;
+  transition: box-shadow .15s, transform .15s;
+}
+.card-interactive:hover {
+  box-shadow: 0 4px 20px rgba(16,24,64,.12);
+  transform: translateY(-1px);
+}
+
+/* ─── Responsive grids ─── */
+.grid-kpi {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-3);
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+}
+.grid-6 {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--space-3);
+}
+.grid-health {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: var(--space-3);
+}
+.grid-half {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.grid-chart-sm {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: var(--space-3);
+}
+.grid-chart-md {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: var(--space-3);
+}
+.grid-chart-lg {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: var(--space-3);
+}
+.grid-aside-sm {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: var(--space-3);
+}
+
+@media (max-width: 1100px) {
+  .grid-6          { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 1024px) {
+  .grid-kpi        { grid-template-columns: repeat(2, 1fr); }
+  .grid-health     { grid-template-columns: 1fr; }
+  .grid-half       { grid-template-columns: 1fr; }
+  .grid-chart-sm   { grid-template-columns: 1fr; }
+  .grid-chart-md   { grid-template-columns: 1fr; }
+  .grid-chart-lg   { grid-template-columns: 1fr; }
+  .grid-aside-sm   { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .grid-3 { grid-template-columns: 1fr; }
+  .grid-6 { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .grid-kpi { grid-template-columns: 1fr; }
+  .grid-6   { grid-template-columns: 1fr; }
+}
+
+=== src/lib/chartConfig.ts ===
+export const TICK = {
+  fill: 'var(--text-3)',
+  fontSize: 11,
+  fontFamily: 'Space Mono, monospace',
+}
+
+export const AXIS = {
+  axisLine: false,
+  tickLine: false,
+}
+
+export const TOOLTIP_STYLE = {
+  contentStyle: {
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    boxShadow: 'var(--shadow-md)',
+    fontSize: 12,
+    fontFamily: 'DM Sans, sans-serif',
+  },
+  labelStyle: {
+    color: 'var(--text-3)',
+    fontWeight: 600,
+    marginBottom: 6,
+  },
+}
+
+export const GRADIENT_OPACITY = { start: 0.15, end: 0 }
+
+=== src/lib/metaClients.ts ===
+export type ClientStatus = 'ativa' | 'irregular'
+
+export interface MetaClient {
+  act_id: string
+  raw_name: string
+  display_name: string
+  status: ClientStatus
+  currency: string
+}
+
+/** Remove prefixos CA1/CA2/[CA1] dos nomes */
+function clean(raw: string): string {
+  return raw
+    .replace(/^\[CA\d*\]\s*[-–]\s*/i, '')
+    .replace(/^CA\s*\d*\s*[-–]\s*/i, '')
+    .replace(/\s*[-–]\s*\[@[^\]]+\]$/, '')
+    .replace(/\s*\[OFC\]$/i, '')
+    .replace(/^conta\s+\d+\s*[-–]\s*/i, '')
+    .replace(/^CONTA\s+DE\s+ANÚNCIO\s+\d+/i, 'Conta de Anúncio')
+    .trim()
+    || raw.trim()
+}
+
+export const metaClients: MetaClient[] = [
+  // ── Ativas ───────────────────────────────────────────────────────
+  { act_id: 'act_707504992430768',    raw_name: 'CA1 - FV OFC',                          display_name: 'FV OFC',                   status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1326775989273618',   raw_name: 'BLMULTIMARCAS011',                       display_name: 'BL Multimarcas',           status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_309176986824391',    raw_name: 'conta 01 PDT',                           display_name: 'PDT',                      status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_460720841817705',    raw_name: 'glassesfg',                              display_name: 'Glasses FG',               status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1015377639319504',   raw_name: 'CONTA DE ANÚNCIO 00',                    display_name: 'Conta de Anúncio 00',      status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_837511863876571',    raw_name: 'CONTA 01',                               display_name: 'Conta 01',                 status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_500845561722749',    raw_name: 'C1 - STATUS',                            display_name: 'Status',                   status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_790874785631912',    raw_name: 'Conta 1 - Stop Car',                     display_name: 'Stop Car',                 status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_8838032762904885',   raw_name: 'CA 01 - AF Multimarcas',                 display_name: 'AF Multimarcas',           status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_166578096326224',    raw_name: 'Conta 1 - Iphone Deyseb',                display_name: 'Iphone Deyseb',            status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_579918184128624',    raw_name: 'CA - Universo Equestre',                  display_name: 'Universo Equestre',        status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1577088256137391',   raw_name: 'Conta 1 - Limão',                        display_name: 'Limão',                    status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_804460994499924',    raw_name: 'CA - DEYSE [OFC]',                       display_name: 'Deyse',                    status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1714109155729013',   raw_name: 'CA - Queiroz Company',                   display_name: 'Queiroz Company',          status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_338998858785956',    raw_name: '338998858785956',                        display_name: 'Conta USD',                status: 'ativa',     currency: 'USD' },
+  { act_id: 'act_837947148059144',    raw_name: 'Conta 2 - GABR',                         display_name: 'GABR',                     status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1394941474463661',   raw_name: 'Diogo Cunha',                            display_name: 'Diogo Cunha',              status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_677012861168097',    raw_name: 'Conta Iphone emprestada pras LUPAS',     display_name: 'LUPAS',                    status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_276431202082233',    raw_name: 'CONTA 01 - RESERVA',                     display_name: 'Conta Reserva',            status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1036273487642988',   raw_name: 'CA1 - GR IMPORTS',                       display_name: 'GR Imports',               status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_695542405824656',    raw_name: 'KJS STORE',                              display_name: 'KJS Store',                status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_298384093291235',    raw_name: 'CA1 - VITORIOSO 18K',                    display_name: 'Vitorioso 18K',            status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1157533568765315',   raw_name: '[CA1] - THÉO STORE - [@NUDLE]',          display_name: 'Théo Store',               status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1566182064216361',   raw_name: 'CA1 - MAGNATA MULTIMARCAS',              display_name: 'Magnata Multimarcas',      status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_2745752065578133',   raw_name: 'CONTA - 01',                             display_name: 'Conta 01',                 status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_986404862880597',    raw_name: 'CA 1 - CHEFÃO STORE',                    display_name: 'Chefão Store',             status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_2599645663552259',   raw_name: 'Dichava Moto Peças',                     display_name: 'Dichava Moto Peças',       status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1092303325662191',   raw_name: '1092303325662191',                       display_name: 'Conta 1092303325662191',   status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1224647038550225',   raw_name: 'CA1 - SA',                               display_name: 'SA',                       status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_447570211142997',    raw_name: 'CA1 - G STORE',                          display_name: 'G Store',                  status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1246653106665984',   raw_name: 'MUNDO PHONE',                            display_name: 'Mundo Phone',              status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1854459591699966',   raw_name: 'CA1 - VILLA D JHONY',                    display_name: 'Villa D Jhony',            status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1579602642922038',   raw_name: 'CA 6 - NEW IMPORTS',                     display_name: 'New Imports (CA6)',         status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_469080432695778',    raw_name: 'CA 7 - NEW IMPORTS',                     display_name: 'New Imports (CA7)',         status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1290528422050067',   raw_name: 'CA 8 - NEW IMPORTS',                     display_name: 'New Imports (CA8)',         status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1723741048407759',   raw_name: 'CA 5 - NEW IMPORTS',                     display_name: 'New Imports (CA5)',         status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_627605419882013',    raw_name: 'THEO STORE',                             display_name: 'Theo Store',               status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_477352651801854',    raw_name: 'CA 4 - NEW IMPORTS',                     display_name: 'New Imports (CA4)',         status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1827138824886017',   raw_name: 'CA 1 - BIEL DAS MARCAS MK',              display_name: 'Biel das Marcas',          status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1267396387885743',   raw_name: 'CA 3 - NEW IMPORTS',                     display_name: 'New Imports (CA3)',         status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_4098703060366358',   raw_name: 'CA03 - QUEIROZ COM.',                    display_name: 'Queiroz Com. (CA3)',        status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_4090714284587561',   raw_name: 'CA02 - QUEIROZ COM.',                    display_name: 'Queiroz Com. (CA2)',        status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1864053377713255',   raw_name: 'CA1 - GLOW STORE',                       display_name: 'Glow Store',               status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1676507646586812',   raw_name: 'CA 1 - IPHONES DO BIEL',                 display_name: 'Iphones do Biel',          status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_681192071314524',    raw_name: 'CA 1 - GG IMPORTS',                      display_name: 'GG Imports (CA1)',          status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1042042120923642',   raw_name: 'Midas',                                  display_name: 'Midas',                    status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1258381202525562',   raw_name: 'CA 2 - IBIUNA - BIEL DAS MARCAS',        display_name: 'Biel das Marcas (Ibiuna)', status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_658316570400894',    raw_name: 'CA 2 - GG IMPORTS',                      display_name: 'GG Imports (CA2)',          status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_765726572795269',    raw_name: 'CONTA DE ANUNCIO NOVA',                  display_name: 'Conta de Anúncio Nova',    status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1263487148768302',   raw_name: '1263487148768302',                       display_name: 'Conta 1263487148768302',   status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1400896651777021',   raw_name: 'CA 1 - AF SELECT OFICIAL',               display_name: 'AF Select',                status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1471423594124626',   raw_name: 'Conta 01 Grow',                          display_name: 'Conta 01 Grow',            status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1856620815270925',   raw_name: 'Conta 02 Grow',                          display_name: 'Conta 02 Grow',            status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1296156712541103',   raw_name: 'CA 3 BMK',                               display_name: 'BMK (CA3)',                status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1189009495945841',   raw_name: 'CA 2 - GRD IMPORTADOS',                  display_name: 'GRD Importados',           status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_2088347992012377',   raw_name: 'CA2 - JOGADOR CARO KIDS',                display_name: 'Jogador Caro Kids',        status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_1298598928786143',   raw_name: 'Gr Imports | Site Oficial',              display_name: 'GR Imports (Site)',        status: 'ativa',     currency: 'BRL' },
+  { act_id: 'act_2376190859492192',   raw_name: 'RV MULTIMARCAS',                         display_name: 'RV Multimarcas',           status: 'ativa',     currency: 'BRL' },
+
+  // ── Irregulares ──────────────────────────────────────────────────
+  { act_id: 'act_733126482924670',    raw_name: 'CA - BMK INSTA ANTIGO',                  display_name: 'BMK (Insta Antigo)',       status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_3259576197605298',   raw_name: 'Brutus Veículos RJ',                     display_name: 'Brutus Veículos RJ',       status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_5366572410059511',   raw_name: 'CONTA 02',                               display_name: 'Conta 02',                 status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_5795426593889350',   raw_name: '5795426593889350',                       display_name: 'Conta 5795426593889350',   status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_978667253355494',    raw_name: 'CA - BMK',                               display_name: 'BMK',                      status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_1027101715373407',   raw_name: 'CA1 - JOGADOR CARO',                     display_name: 'Jogador Caro',             status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_1109914524113825',   raw_name: 'CA - ZERO1 OUTLET',                      display_name: 'Zero1 Outlet',             status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_1340099817081715',   raw_name: 'Conta Jhony',                            display_name: 'Conta Jhony',              status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_761921246264092',    raw_name: 'CA 1 - Kamikase Nova 2025',              display_name: 'Kamikase',                 status: 'irregular', currency: 'BRL' },
+  { act_id: 'act_2206783159742184',   raw_name: 'CA 2 - CHEFAO STORE',                    display_name: 'Chefão Store (CA2)',       status: 'irregular', currency: 'BRL' },
+]
+
+export const activeClients    = metaClients.filter(c => c.status === 'ativa')
+export const irregularClients = metaClients.filter(c => c.status === 'irregular')
+
+=== src/lib/mockData.ts ===
+import type { Client, MetricMonth, Goal, TimelineEvent } from '../types'
+
+// ── Cliente ────────────────────────────────────────────────
+export const mockClient: Client = {
+  id: 'client-001',
+  name: 'Bela Forma Studio',
+  slug: 'bela-forma',
+  niche: 'Fitness & Bem-estar',
+  logo: 'BF',
+}
+
+// ── Métricas mensais (6 meses) ────────────────────────────
+export const mockMetrics: MetricMonth[] = [
+  { month: 'Nov/25', revenue: 42000, investment: 5200, leads: 198, roas: 8.08, followers: 4120, engagement: 5.2, reach: 18400 },
+  { month: 'Dez/25', revenue: 51000, investment: 6800, leads: 241, roas: 7.50, followers: 4890, engagement: 5.8, reach: 23100 },
+  { month: 'Jan/26', revenue: 48000, investment: 5900, leads: 219, roas: 8.14, followers: 5430, engagement: 6.1, reach: 21700 },
+  { month: 'Fev/26', revenue: 56000, investment: 7100, leads: 268, roas: 7.89, followers: 6210, engagement: 6.4, reach: 26800 },
+  { month: 'Mar/26', revenue: 63000, investment: 7800, leads: 284, roas: 8.08, followers: 7080, engagement: 6.9, reach: 31200 },
+  { month: 'Abr/26', revenue: 71000, investment: 8500, leads: 312, roas: 8.35, followers: 7840, engagement: 7.3, reach: 36500 },
+]
+
+export const currentPeriod = mockMetrics[mockMetrics.length - 1]
+export const previousPeriod = mockMetrics[mockMetrics.length - 2]
+
+// ── Health Score ──────────────────────────────────────────
+export const healthBreakdown = [
+  { label: 'Crescimento de Receita',  score: 82, weight: 0.30, color: 'var(--green)'  },
+  { label: 'Performance de Anúncios', score: 74, weight: 0.25, color: 'var(--purple)' },
+  { label: 'Engajamento Instagram',   score: 71, weight: 0.20, color: 'var(--blue)'   },
+  { label: 'Conclusão de Metas',      score: 80, weight: 0.25, color: 'var(--amber)'  },
+]
+export const healthScore = Math.round(
+  healthBreakdown.reduce((a, b) => a + b.score * b.weight, 0)
+)
+
+// ── Metas ──────────────────────────────────────────────────
+export const mockGoals: Goal[] = [
+  { id: 'g1', title: 'Faturamento Mensal',    category: 'revenue',   target: 80000, current: 71000, unit: 'R$',        unitPrefix: true,  deadline: 'Jun/26', icon: '💰' },
+  { id: 'g2', title: 'Seguidores Instagram',  category: 'followers', target: 10000, current: 7840,  unit: 'seguidores', unitPrefix: false, deadline: 'Jul/26', icon: '📈' },
+  { id: 'g3', title: 'Leads por Mês',         category: 'leads',     target: 400,   current: 312,   unit: 'leads',      unitPrefix: false, deadline: 'Mai/26', icon: '🎯' },
+  { id: 'g4', title: 'ROAS de Campanhas',     category: 'roas',      target: 10,    current: 8.35,  unit: 'x',          unitPrefix: false, deadline: 'Jun/26', icon: '📊' },
+  { id: 'g5', title: 'Taxa de Engajamento',   category: 'custom',    target: 8,     current: 7.3,   unit: '%',          unitPrefix: false, deadline: 'Jun/26', icon: '❤️' },
+  { id: 'g6', title: 'Novos Alunos/Mês',      category: 'leads',     target: 50,    current: 38,    unit: 'alunos',     unitPrefix: false, deadline: 'Mai/26', icon: '🏃' },
+  { id: 'g7', title: 'Ticket Médio',          category: 'revenue',   target: 280,   current: 227,   unit: 'R$',        unitPrefix: true,  deadline: 'Jul/26', icon: '🏷️' },
+]
+
+export const completedGoals = [
+  { id: 'c1', title: '5.000 Seguidores no Instagram', completedAt: 'Mar/26', icon: '✅' },
+  { id: 'c2', title: 'Primeira campanha com ROAS > 8x', completedAt: 'Jan/26', icon: '✅' },
+  { id: 'c3', title: 'Receita acima de R$ 50k/mês',    completedAt: 'Dez/25', icon: '✅' },
+]
+
+// ── Timeline ──────────────────────────────────────────────
+export const mockTimeline: TimelineEvent[] = [
+  { id: 't1',  type: 'milestone',   title: 'Receita atingiu R$ 70k/mês',          description: 'Marco histórico — crescimento de 69% em 5 meses',              date: '2026-04-07' },
+  { id: 't2',  type: 'campaign',    title: 'Campanha de Páscoa lançada',           description: 'Meta Ads + Reels patrocinados — orçamento R$ 3.200',            date: '2026-03-15' },
+  { id: 't3',  type: 'achievement', title: '7.000 seguidores no Instagram',        description: 'Meta de crescimento orgânico superada em 2 semanas',            date: '2026-03-08' },
+  { id: 't4',  type: 'update',      title: 'Automação de WhatsApp ativada',        description: 'Fluxo de boas-vindas + agendamento automático de aulas',         date: '2026-02-10' },
+  { id: 't5',  type: 'campaign',    title: 'Campanha de Verão lançada',            description: 'Google Ads + Meta Ads com criativos de alta performance',        date: '2026-01-20' },
+  { id: 't6',  type: 'achievement', title: 'Primeiro ROAS acima de 8x',            description: 'Campanha de aquisição com ROAS de 8.14 — novo recorde',         date: '2026-01-12' },
+  { id: 't7',  type: 'update',      title: 'Identidade visual renovada',           description: 'Novo branding aplicado em todos os materiais de comunicação',    date: '2025-12-20' },
+  { id: 't8',  type: 'milestone',   title: 'Receita acima de R$ 50k/mês',         description: 'Dezembro/25 fecha com R$ 51k — primeira vez acima do marco',     date: '2025-12-31' },
+  { id: 't9',  type: 'campaign',    title: 'Campanha de fim de ano',               description: 'Promoção de matrícula com 20% de desconto — 84 alunos novos',    date: '2025-12-01' },
+  { id: 't10', type: 'update',      title: 'Integração com CRM ativada',           description: 'Leads do Meta Ads agora entram automaticamente no pipeline',      date: '2025-11-15' },
+  { id: 't11', type: 'milestone',   title: 'Início da parceria Mindor',            description: 'Onboarding completo — diagnóstico e estratégia definidos',       date: '2025-11-01' },
+]
+
+// ── FATURAMENTO ───────────────────────────────────────────
+export const revenueByCategory = [
+  { name: 'Plano Mensal',      value: 38500, pct: 54, color: 'var(--green)'  },
+  { name: 'Plano Semestral',   value: 21300, pct: 30, color: 'var(--blue)'   },
+  { name: 'Serviços Avulsos',  value:  7200, pct: 10, color: 'var(--purple)' },
+  { name: 'Pacotes Especiais', value:  4000, pct:  6, color: 'var(--amber)'  },
+]
+
+export const revenueMonthly12 = [
+  { month: 'Mai/25', revenue: 28000, costs: 18000 },
+  { month: 'Jun/25', revenue: 31000, costs: 19500 },
+  { month: 'Jul/25', revenue: 29500, costs: 18200 },
+  { month: 'Ago/25', revenue: 34000, costs: 20000 },
+  { month: 'Set/25', revenue: 37000, costs: 21000 },
+  { month: 'Out/25', revenue: 39500, costs: 22500 },
+  { month: 'Nov/25', revenue: 42000, costs: 23000 },
+  { month: 'Dez/25', revenue: 51000, costs: 27000 },
+  { month: 'Jan/26', revenue: 48000, costs: 25500 },
+  { month: 'Fev/26', revenue: 56000, costs: 28000 },
+  { month: 'Mar/26', revenue: 63000, costs: 31000 },
+  { month: 'Abr/26', revenue: 71000, costs: 34500 },
+]
+
+export const recentTransactions = [
+  { id: 'tx1', client: 'Academia Central',  plan: 'Plano Semestral', value: 1800, date: '07/04/26', status: 'pago'    },
+  { id: 'tx2', client: 'Studio Flex',       plan: 'Plano Mensal',    value:  320, date: '06/04/26', status: 'pago'    },
+  { id: 'tx3', client: 'Power Gym',         plan: 'Pacote Especial', value: 2400, date: '05/04/26', status: 'pago'    },
+  { id: 'tx4', client: 'Corpo & Mente',     plan: 'Plano Mensal',    value:  290, date: '04/04/26', status: 'pago'    },
+  { id: 'tx5', client: 'Move Studio',       plan: 'Plano Semestral', value: 1650, date: '03/04/26', status: 'pendente'},
+  { id: 'tx6', client: 'FitLife Club',      plan: 'Serviço Avulso',  value:  850, date: '02/04/26', status: 'pago'    },
+  { id: 'tx7', client: 'Saúde Total',       plan: 'Plano Mensal',    value:  310, date: '01/04/26', status: 'pago'    },
+]
+
+// ── MARKETING ─────────────────────────────────────────────
+export const campaigns = [
+  { id: 'm1', name: 'Captação Abril — Peso Ideal', channel: 'Meta Ads',    status: 'ativa',     budget: 3200, spent: 2840, leads: 142, cpl: 20.00, roas: 9.1  },
+  { id: 'm2', name: 'Remarketing Alunos Inativos', channel: 'Meta Ads',    status: 'ativa',     budget: 800,  spent:  620, leads:  38, cpl: 16.32, roas: 11.2 },
+  { id: 'm3', name: 'Busca — Academia Fitness',    channel: 'Google Ads',  status: 'ativa',     budget: 2000, spent: 1890, leads:  89, cpl: 21.24, roas: 7.8  },
+  { id: 'm4', name: 'Promoção Plano Semestral',    channel: 'Meta Ads',    status: 'pausada',   budget: 1500, spent: 1500, leads:  43, cpl: 34.88, roas: 5.4  },
+  { id: 'm5', name: 'Awareness — Branding Studio', channel: 'Instagram',   status: 'ativa',     budget: 600,  spent:  390, leads:   0, cpl: 0,     roas: 0    },
+  { id: 'm6', name: 'Campanha Páscoa',             channel: 'Meta Ads',    status: 'encerrada', budget: 3200, spent: 3200, leads: 168, cpl: 19.05, roas: 10.3 },
+]
+
+export const marketingByChannel = [
+  { channel: 'Meta Ads',   investment: 5960, leads: 223, roas: 9.4  },
+  { channel: 'Google Ads', investment: 1890, leads:  89, roas: 7.8  },
+  { channel: 'Instagram',  investment:  390, leads:   0, roas: 0    },
+  { channel: 'Orgânico',   investment:    0, leads:   0, roas: 0    },
+]
+
+export const dailyAdData = [
+  { day: '01/04', spend: 290, leads: 11, cpl: 26.4 },
+  { day: '02/04', spend: 274, leads: 10, cpl: 27.4 },
+  { day: '03/04', spend: 310, leads: 13, cpl: 23.8 },
+  { day: '04/04', spend: 285, leads: 12, cpl: 23.8 },
+  { day: '05/04', spend: 302, leads: 14, cpl: 21.6 },
+  { day: '06/04', spend: 268, leads: 11, cpl: 24.4 },
+  { day: '07/04', spend: 311, leads: 15, cpl: 20.7 },
+]
+
+// ── INSTAGRAM ─────────────────────────────────────────────
+export const instagramGrowth = [
+  { month: 'Nov/25', followers: 4120, reach: 18400, impressions: 42000, engagement: 5.2 },
+  { month: 'Dez/25', followers: 4890, reach: 23100, impressions: 51000, engagement: 5.8 },
+  { month: 'Jan/26', followers: 5430, reach: 21700, impressions: 48000, engagement: 6.1 },
+  { month: 'Fev/26', followers: 6210, reach: 26800, impressions: 58000, engagement: 6.4 },
+  { month: 'Mar/26', followers: 7080, reach: 31200, impressions: 69000, engagement: 6.9 },
+  { month: 'Abr/26', followers: 7840, reach: 36500, impressions: 78000, engagement: 7.3 },
+]
+
+export const instagramByFormat = [
+  { format: 'Reels',     posts: 12, avgReach: 4200, avgEngagement: 8.9 },
+  { format: 'Feed',      posts: 18, avgReach: 1850, avgEngagement: 5.4 },
+  { format: 'Stories',   posts: 64, avgReach:  920, avgEngagement: 3.1 },
+  { format: 'Carrossel', posts:  8, avgReach: 2400, avgEngagement: 7.2 },
+]
+
+export const topPosts = [
+  { id: 'p1', type: 'Reels',     caption: 'Treino de 20min que vai transformar sua semana 🔥',       likes: 892, comments: 74, reach: 9400, date: '03/04/26' },
+  { id: 'p2', type: 'Carrossel', caption: '5 erros que impedem seu progresso na academia',            likes: 648, comments: 52, reach: 7200, date: '01/04/26' },
+  { id: 'p3', type: 'Reels',     caption: 'Antes e depois: 3 meses de resultado real 💪',             likes: 1240, comments: 98, reach: 14800, date: '28/03/26' },
+  { id: 'p4', type: 'Feed',      caption: 'Cardápio fitness para ganho de massa sem exageros',        likes: 441, comments: 31, reach: 4100, date: '25/03/26' },
+  { id: 'p5', type: 'Carrossel', caption: 'Como montar seu plano de treino do zero — Guia completo', likes: 719, comments: 63, reach: 8300, date: '22/03/26' },
+]
+
+=== src/lib/supabase.ts ===
+import { createClient } from '@supabase/supabase-js'
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? 'https://placeholder.supabase.co'
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? 'placeholder'
+
+export const supabase = createClient(supabaseUrl, supabaseKey)
+
+=== src/lib/utils.ts ===
+import type { Goal } from '../types'
+
+export function gradeOf(s: number) {
+  if (s >= 85) return { label: 'Excelente', color: 'var(--green)' }
+  if (s >= 70) return { label: 'Bom',       color: 'var(--green)' }
+  if (s >= 50) return { label: 'Regular',   color: 'var(--amber)' }
+  if (s >= 30) return { label: 'Atenção',   color: 'var(--orange)' }
+  return             { label: 'Crítico',    color: 'var(--red)' }
+}
+
+export function goalColor(pct: number): string {
+  if (pct >= 85) return 'var(--green)'
+  if (pct >= 60) return 'var(--amber)'
+  if (pct >= 40) return 'var(--orange)'
+  return 'var(--red)'
+}
+
+export function fmtGoal(v: number, g: Goal): string {
+  if (g.category === 'revenue') return `R$ ${(v / 1000).toFixed(0)}k`
+  if (g.category === 'roas')    return `${v.toFixed(2)}x`
+  if (g.unit === '%')           return `${v.toFixed(1)}%`
+  return `${v.toLocaleString('pt-BR')} ${g.unit}`
+}
+
+export function fmtCurrency(value: number): string {
+  return value >= 1000
+    ? `R$ ${(value / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 })}k`
+    : `R$ ${value.toLocaleString('pt-BR')}`
+}
+
+=== src/main.tsx ===
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.tsx'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+=== src/pages/ClienteDetalhe.tsx ===
+import { useState } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { PageShell } from '../components/layout/PageShell'
+import { metaClients } from '../lib/metaClients'
+import { useMetaInsights, type DatePreset } from '../hooks/useMetaInsights'
+
+const PRESETS: { key: DatePreset; label: string }[] = [
+  { key: 'last_7d',    label: 'Últimos 7 dias'  },
+  { key: 'last_30d',   label: 'Últimos 30 dias' },
+  { key: 'this_month', label: 'Este mês'         },
+  { key: 'last_month', label: 'Mês anterior'     },
+]
+
+function fmt(v: number, type: 'currency' | 'number' | 'roas' | 'pct' = 'number'): string {
+  if (type === 'currency') {
+    if (v >= 1_000_000) return `R$ ${(v / 1_000_000).toFixed(2)}M`
+    if (v >= 1000)      return `R$ ${(v / 1000).toFixed(1)}k`
+    return `R$ ${v.toFixed(2)}`
+  }
+  if (type === 'roas') return `${v.toFixed(2)}x`
+  if (type === 'pct')  return `${v.toFixed(1)}%`
+  return v.toLocaleString('pt-BR')
+}
+
+function fmtDate(iso: string): string {
+  const [, m, d] = iso.split('-')
+  return `${d}/${m}`
+}
+
+const STATUS_LABELS: Record<string, { label: string; bg: string; color: string }> = {
+  ACTIVE:       { label: 'Ativa',      bg: 'var(--green2)',  color: 'var(--green)'  },
+  PAUSED:       { label: 'Pausada',    bg: 'var(--amber2)',  color: 'var(--amber)'  },
+  ARCHIVED:     { label: 'Arquivada',  bg: 'var(--border)',  color: 'var(--text-3)' },
+  DELETED:      { label: 'Deletada',   bg: 'var(--red2)',    color: 'var(--red)'    },
+  IN_PROCESS:   { label: 'Processando',bg: 'var(--blue2)',   color: 'var(--blue)'   },
+  WITH_ISSUES:  { label: 'Com erros',  bg: 'var(--red2)',    color: 'var(--red)'    },
+}
+
+function CampaignStatusBadge({ status }: { status: string }) {
+  const s = STATUS_LABELS[status] ?? { label: status, bg: 'var(--border)', color: 'var(--text-3)' }
+  return (
+    <span style={{
+      fontSize: 10.5, fontWeight: 600, padding: '2px 7px', borderRadius: 4,
+      background: s.bg, color: s.color, letterSpacing: '.02em',
+    }}>
+      {s.label}
+    </span>
+  )
+}
+
+function KpiCard({ label, value, accent, sub }: { label: string; value: string; accent: string; sub?: string }) {
+  return (
+    <div className="card" style={{ padding: '18px 20px', borderTop: `2.5px solid ${accent}` }}>
+      <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--text-3)', marginBottom: 8 }}>
+        {label}
+      </p>
+      <p className="font-mono" style={{ fontSize: 26, fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-0.5px' }}>
+        {value}
+      </p>
+      {sub && (
+        <p style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 4 }}>{sub}</p>
+      )}
+    </div>
+  )
+}
+
+export function ClienteDetalhe() {
+  const { actId } = useParams<{ actId: string }>()
+  const navigate = useNavigate()
+  const [preset, setPreset] = useState<DatePreset>('last_30d')
+
+  const client = metaClients.find(c => c.act_id === actId)
+  const { summary, daily, campaigns, loading, error } = useMetaInsights(actId ?? '', preset)
+
+  if (!client) {
+    return (
+      <PageShell title="Cliente não encontrado">
+        <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text-3)' }}>
+          Conta {actId} não encontrada.{' '}
+          <button onClick={() => navigate('/clientes')} style={{ color: 'var(--green)', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13 }}>
+            Voltar
+          </button>
+        </div>
+      </PageShell>
+    )
+  }
+
+  const ctr = summary && summary.impressions > 0
+    ? (summary.clicks / summary.impressions) * 100
+    : 0
+
+  return (
+    <PageShell title={client.display_name} subtitle={client.act_id}>
+      {/* Back + header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <button
+          onClick={() => navigate('/clientes')}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'var(--surface)', border: '1px solid var(--border)',
+            borderRadius: 8, padding: '6px 12px', cursor: 'pointer',
+            fontSize: 12.5, color: 'var(--text-2)', fontFamily: 'DM Sans, sans-serif',
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+          Clientes
+        </button>
+        <span style={{ color: 'var(--border)' }}>/</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>{client.display_name}</span>
+        <span style={{
+          fontSize: 10.5, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
+          background: client.status === 'ativa' ? 'var(--green2)' : 'var(--amber2)',
+          color: client.status === 'ativa' ? 'var(--green)' : 'var(--amber)',
+        }}>
+          {client.status === 'ativa' ? 'Ativa' : 'Irregular'}
+        </span>
+        <span style={{ fontSize: 11.5, color: 'var(--text-3)', marginLeft: 4, fontFamily: 'Space Mono, monospace' }}>
+          {client.currency}
+        </span>
+      </div>
+
+      {/* Period selector */}
+      <div style={{ display: 'flex', gap: 6 }}>
+        {PRESETS.map(p => (
+          <button
+            key={p.key}
+            onClick={() => setPreset(p.key)}
+            style={{
+              padding: '5px 13px', borderRadius: 6,
+              border: p.key === preset ? '1px solid var(--green)' : '1px solid var(--border)',
+              background: p.key === preset ? 'var(--green2)' : 'transparent',
+              color: p.key === preset ? 'var(--green)' : 'var(--text-2)',
+              fontSize: 12.5, fontWeight: p.key === preset ? 600 : 400,
+              cursor: 'pointer', transition: 'all .15s',
+              fontFamily: 'DM Sans, sans-serif',
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Loading / error */}
+      {loading && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '24px 0', color: 'var(--text-3)', fontSize: 13 }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spin 1s linear infinite' }}>
+            <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+          </svg>
+          Buscando dados na Meta API…
+          <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+        </div>
+      )}
+
+      {error && (
+        <div style={{ padding: '12px 16px', background: 'var(--red2)', border: '1px solid var(--red)', borderRadius: 8, color: 'var(--red)', fontSize: 13 }}>
+          Erro ao buscar dados: {error}
+        </div>
+      )}
+
+      {!loading && !error && !summary && (
+        <div style={{ padding: '24px 0', color: 'var(--text-3)', fontSize: 13 }}>
+          Sem dados de insights para este período.
+        </div>
+      )}
+
+      {/* KPIs */}
+      {summary && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 12 }}>
+            <KpiCard label="Investimento" value={fmt(summary.spend, 'currency')}      accent="var(--orange)" />
+            <KpiCard label="Leads"        value={String(summary.leads)}               accent="var(--purple)" />
+            <KpiCard label="CPL"          value={summary.cpl > 0 ? fmt(summary.cpl, 'currency') : '—'} accent="var(--blue)"   />
+            <KpiCard label="ROAS"         value={summary.roas > 0 ? fmt(summary.roas, 'roas')   : '—'} accent="var(--green)"  />
+            <KpiCard label="Impressões"   value={summary.impressions.toLocaleString('pt-BR')}    accent="var(--text-3)" />
+            <KpiCard label="CTR"          value={fmt(ctr, 'pct')}                     accent="var(--amber)"
+              sub={`${summary.clicks.toLocaleString('pt-BR')} cliques`} />
+          </div>
+
+          {/* Daily chart */}
+          {daily.length > 0 && (
+            <div className="card" style={{ padding: '24px' }}>
+              <p className="section-label">Diário</p>
+              <p className="section-title" style={{ marginBottom: 20 }}>Gasto por dia</p>
+              <ResponsiveContainer width="100%" height={200}>
+                <AreaChart data={daily}>
+                  <defs>
+                    <linearGradient id="spendGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%"  stopColor="var(--orange)" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="var(--orange)" stopOpacity={0}   />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={fmtDate}
+                    tick={{ fill: 'var(--text-3)', fontSize: 11, fontFamily: 'Space Mono, monospace' }}
+                    axisLine={false} tickLine={false}
+                    interval="preserveStartEnd"
+                  />
+                  <YAxis
+                    tick={{ fill: 'var(--text-3)', fontSize: 11, fontFamily: 'Space Mono, monospace' }}
+                    axisLine={false} tickLine={false} width={48}
+                    tickFormatter={v => `R$${(v / 1000).toFixed(0)}k`}
+                  />
+                  <Tooltip
+                    contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
+                    labelStyle={{ color: 'var(--text-3)', fontWeight: 600, marginBottom: 4 }}
+                    labelFormatter={fmtDate}
+                    formatter={(v: number) => [fmt(v, 'currency'), 'Gasto']}
+                  />
+                  <Area type="monotone" dataKey="spend" stroke="var(--orange)" strokeWidth={2} fill="url(#spendGrad)" dot={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          {/* Campaigns table */}
+          {campaigns.length > 0 && (
+            <div className="card" style={{ padding: '24px' }}>
+              <p className="section-label">Campanhas</p>
+              <p className="section-title" style={{ marginBottom: 18 }}>{campaigns.length} campanhas no período</p>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      {['Campanha', 'Status', 'Investimento', 'Impressões', 'Leads', 'CPL'].map(h => (
+                        <th key={h} style={{ padding: '8px 12px', textAlign: h === 'Campanha' ? 'left' : 'right', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--text-3)', whiteSpace: 'nowrap' }}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {campaigns
+                      .sort((a, b) => b.spend - a.spend)
+                      .map(c => (
+                        <tr key={c.id} style={{ borderBottom: '1px solid var(--border)' }}
+                          onMouseEnter={e => (e.currentTarget.style.background = 'var(--elevated)')}
+                          onMouseLeave={e => (e.currentTarget.style.background = '')}
+                        >
+                          <td style={{ padding: '10px 12px', color: 'var(--text-1)', fontWeight: 500, maxWidth: 320 }}>
+                            <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {c.name}
+                            </span>
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                            <CampaignStatusBadge status={c.status} />
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'Space Mono, monospace', fontWeight: 600, color: 'var(--orange)' }}>
+                            {fmt(c.spend, 'currency')}
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'Space Mono, monospace', color: 'var(--text-2)' }}>
+                            {c.impressions.toLocaleString('pt-BR')}
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'Space Mono, monospace', color: 'var(--purple)' }}>
+                            {c.leads > 0 ? c.leads : '—'}
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'Space Mono, monospace', color: 'var(--text-2)' }}>
+                            {c.cpl > 0 ? fmt(c.cpl, 'currency') : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </PageShell>
+  )
+}
+
+=== src/pages/Clientes.tsx ===
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { PageShell } from '../components/layout/PageShell'
+import { AnimatedEntry } from '../components/ui/AnimatedEntry'
+import { EmptyState } from '../components/ui/EmptyState'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { metaClients, activeClients, irregularClients } from '../lib/metaClients'
+import type { MetaClient, ClientStatus } from '../lib/metaClients'
+
+type Filter = 'todos' | ClientStatus
+
+function initials(name: string) {
+  return name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
+}
+
+const PALETTE = [
+  '#059669','#6d5acd','#2563eb','#e85d20','#b8860b',
+  '#0891b2','#7c3aed','#dc2626','#047857','#9333ea',
+]
+function colorFor(str: string) {
+  let h = 0
+  for (let i = 0; i < str.length; i++) h = str.charCodeAt(i) + ((h << 5) - h)
+  return PALETTE[Math.abs(h) % PALETTE.length]
+}
+
+function ClientCard({ client, onClick }: { client: MetaClient; onClick: () => void }) {
+  const color = colorFor(client.act_id)
+  return (
+    <div className="card card-interactive" onClick={onClick} style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <div style={{
+          width: 40, height: 40, borderRadius: 10,
+          background: color + '20', border: `1px solid ${color}30`,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: 13, fontWeight: 700, color, flexShrink: 0,
+        }}>
+          {initials(client.display_name)}
+        </div>
+        <StatusBadge status={client.status} />
+      </div>
+
+      <div>
+        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-1)', lineHeight: 1.3, marginBottom: 3 }}>
+          {client.display_name}
+        </p>
+        <p style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'Space Mono, monospace' }}>
+          {client.act_id}
+        </p>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+        <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+          {client.currency === 'USD' ? '🇺🇸 USD' : '🇧🇷 BRL'}
+        </span>
+        <span style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 4 }}>
+          Ver dados
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+export function Clientes() {
+  const navigate = useNavigate()
+  const [filter, setFilter] = useState<Filter>('todos')
+  const [search, setSearch] = useState('')
+
+  const base = filter === 'todos' ? metaClients : filter === 'ativa' ? activeClients : irregularClients
+
+  const visible = search.trim()
+    ? base.filter(c =>
+        c.display_name.toLowerCase().includes(search.toLowerCase()) ||
+        c.act_id.includes(search)
+      )
+    : base
+
+  return (
+    <PageShell title="Clientes" subtitle="Todas as contas de anúncio conectadas via Meta">
+      {/* Stats */}
+      <div className="grid-3">
+        {[
+          { label: 'Total de Contas', value: metaClients.length,      accent: 'var(--blue)'  },
+          { label: 'Contas Ativas',   value: activeClients.length,    accent: 'var(--green)' },
+          { label: 'Irregulares',     value: irregularClients.length, accent: 'var(--amber)' },
+        ].map((s, i) => (
+          <AnimatedEntry key={s.label} delay={i * 60}>
+            <div className="card" style={{ padding: '18px 22px', borderTop: `2.5px solid ${s.accent}` }}>
+              <p style={{ fontSize: 'var(--text-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--text-3)', marginBottom: 8 }}>{s.label}</p>
+              <p className="font-mono" style={{ fontSize: 32, fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-1px' }}>{s.value}</p>
+            </div>
+          </AnimatedEntry>
+        ))}
+      </div>
+
+      {/* Filters + search */}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {([
+            { key: 'todos',     label: `Todos (${metaClients.length})`            },
+            { key: 'ativa',     label: `Ativos (${activeClients.length})`          },
+            { key: 'irregular', label: `Irregulares (${irregularClients.length})`  },
+          ] as { key: Filter; label: string }[]).map(f => (
+            <button
+              key={f.key}
+              onClick={() => setFilter(f.key)}
+              style={{
+                padding: '5px 13px', borderRadius: 'var(--radius-sm)',
+                border: f.key === filter ? '1px solid var(--green)' : '1px solid var(--border)',
+                background: f.key === filter ? 'var(--green2)' : 'transparent',
+                color: f.key === filter ? 'var(--green)' : 'var(--text-2)',
+                fontSize: 12.5, fontWeight: f.key === filter ? 600 : 400,
+                cursor: 'pointer', transition: 'all .15s',
+              }}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ flex: 1, maxWidth: 320, position: 'relative' }}>
+          <svg style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)' }}
+            width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Buscar por nome ou act_id..."
+            style={{
+              width: '100%', padding: '7px 12px 7px 32px',
+              background: 'var(--surface)', border: '1px solid var(--border)',
+              borderRadius: 'var(--radius-md)', color: 'var(--text-1)',
+              fontSize: 13, fontFamily: 'DM Sans, sans-serif', outline: 'none',
+              transition: 'border-color .15s',
+            }}
+            onFocus={e => (e.target.style.borderColor = 'var(--green)')}
+            onBlur={e => (e.target.style.borderColor = 'var(--border)')}
+          />
+        </div>
+
+        <span style={{ fontSize: 12, color: 'var(--text-3)', marginLeft: 'auto' }}>
+          {visible.length} conta{visible.length !== 1 ? 's' : ''}
+        </span>
+      </div>
+
+      {/* Grid */}
+      {visible.length === 0 ? (
+        <EmptyState
+          icon="🔍"
+          title="Nenhuma conta encontrada"
+          description={search ? `Nenhum resultado para "${search}"` : 'Sem contas neste filtro.'}
+        />
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
+          {visible.map(c => (
+            <ClientCard key={c.act_id} client={c} onClick={() => navigate(`/clientes/${c.act_id}`)} />
+          ))}
+        </div>
+      )}
+    </PageShell>
+  )
+}
+
+=== src/pages/Dashboard.tsx ===
+import { useState } from 'react'
+import { TopBar } from '../components/layout/TopBar'
+import { KpiCard } from '../components/dashboard/KpiCard'
+import { HealthScore } from '../components/dashboard/HealthScore'
+import { PeriodComparison } from '../components/dashboard/PeriodComparison'
+import { GoalProgress } from '../components/dashboard/GoalProgress'
+import { TimelineSection } from '../components/dashboard/TimelineSection'
+import { useAuth } from '../hooks/useAuth'
+import {
+  mockMetrics, currentPeriod, previousPeriod,
+  mockGoals, mockTimeline, healthBreakdown, healthScore,
+} from '../lib/mockData'
+
+function greeting() {
+  const h = new Date().getHours()
+  if (h < 12) return 'Bom dia'
+  if (h < 18) return 'Boa tarde'
+  return 'Boa noite'
+}
+
+const goalRevenue = mockGoals.find(g => g.category === 'revenue' && g.title.toLowerCase().includes('faturamento'))
+const goalLeads   = mockGoals.find(g => g.category === 'leads'   && g.title.toLowerCase().includes('leads por'))
+const goalRoas    = mockGoals.find(g => g.category === 'roas')
+
+export function Dashboard() {
+  const { profile } = useAuth()
+  const [period, setPeriod] = useState('Abr/26')
+  if (!profile) return null
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+      <TopBar
+        profile={profile}
+        title={`${greeting()}, ${profile.name.split(' ')[0]}`}
+        subtitle={`${profile.client?.name} · ${period}`}
+        period={period}
+        onPeriodChange={setPeriod}
+      />
+
+      <main style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+
+        {/* ── KPI Row ── */}
+        <div className="grid-kpi">
+          <KpiCard
+            label="Faturamento"
+            value={currentPeriod.revenue}
+            previous={previousPeriod.revenue}
+            format="currency"
+            accentClass="card-accent-green"
+            delay={0}
+            goalTarget={goalRevenue?.target}
+            goalCurrent={goalRevenue?.current}
+          />
+          <KpiCard
+            label="Investimento"
+            value={currentPeriod.investment}
+            previous={previousPeriod.investment}
+            format="currency"
+            accentClass="card-accent-orange"
+            delay={70}
+          />
+          <KpiCard
+            label="Leads Gerados"
+            value={currentPeriod.leads}
+            previous={previousPeriod.leads}
+            format="number"
+            accentClass="card-accent-purple"
+            delay={140}
+            goalTarget={goalLeads?.target}
+            goalCurrent={goalLeads?.current}
+          />
+          <KpiCard
+            label="ROAS"
+            value={currentPeriod.roas}
+            previous={previousPeriod.roas}
+            format="decimal"
+            suffix="x"
+            accentClass="card-accent-amber"
+            delay={210}
+            goalTarget={goalRoas?.target}
+            goalCurrent={goalRoas?.current}
+          />
+        </div>
+
+        {/* ── Health + Comparison ── */}
+        <div className="grid-health">
+          <HealthScore score={healthScore} breakdown={healthBreakdown} />
+          <PeriodComparison data={mockMetrics} />
+        </div>
+
+        {/* ── Goals + Timeline ── */}
+        <div className="grid-half">
+          <div className="card" style={{ padding: '22px 20px' }}>
+            <GoalProgress goals={mockGoals} />
+          </div>
+          <div className="card" style={{ padding: '22px 20px' }}>
+            <TimelineSection events={mockTimeline} />
+          </div>
+        </div>
+
+        <div style={{ height: 4 }} />
+      </main>
+    </div>
+  )
+}
+
+=== src/pages/Faturamento.tsx ===
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from 'recharts'
+import { PageShell } from '../components/layout/PageShell'
+import { KpiCard } from '../components/dashboard/KpiCard'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { ChartTooltip } from '../components/ui/ChartTooltip'
+import { TICK, AXIS } from '../lib/chartConfig'
+import { revenueByCategory, revenueMonthly12, recentTransactions, currentPeriod, previousPeriod } from '../lib/mockData'
+
+const tickCurrency = (v: number) => `R$${(v / 1000).toFixed(0)}k`
+
+export function Faturamento() {
+  const margin    = currentPeriod.revenue - 34500
+  const prevMargin = previousPeriod.revenue - 31000
+  const ticket    = Math.round(currentPeriod.revenue / 312)
+  const prevTicket = Math.round(previousPeriod.revenue / 284)
+
+  return (
+    <PageShell title="Faturamento" subtitle="Receita, margens e histórico financeiro">
+      {/* KPIs */}
+      <div className="grid-kpi">
+        <KpiCard label="Receita Total"     value={currentPeriod.revenue} previous={previousPeriod.revenue} format="currency" accent="var(--green)"  delay={0}   />
+        <KpiCard label="Margem Bruta"      value={margin}               previous={prevMargin}              format="currency" accent="var(--blue)"   delay={70}  />
+        <KpiCard label="Ticket Médio"      value={ticket}               previous={prevTicket}              format="currency" accent="var(--purple)" delay={140} />
+        <KpiCard label="Custo Operacional" value={34500}                previous={31000}                   format="currency" accent="var(--orange)" delay={210} />
+      </div>
+
+      {/* Area chart + Pie */}
+      <div className="grid-chart-md">
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Evolução</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Receita vs Custos — 12 meses</p>
+          <ResponsiveContainer width="100%" height={220}>
+            <AreaChart data={revenueMonthly12}>
+              <defs>
+                <linearGradient id="gRevenue" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%"  stopColor="var(--green)"  stopOpacity={0.15} />
+                  <stop offset="95%" stopColor="var(--green)"  stopOpacity={0} />
+                </linearGradient>
+                <linearGradient id="gCosts" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%"  stopColor="var(--orange)" stopOpacity={0.1} />
+                  <stop offset="95%" stopColor="var(--orange)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="month" tick={TICK} {...AXIS} />
+              <YAxis tickFormatter={tickCurrency} tick={TICK} {...AXIS} width={56} />
+              <Tooltip content={
+                <ChartTooltip formatValue={v => `R$ ${v.toLocaleString('pt-BR')}`} />
+              } />
+              <Area type="monotone" dataKey="revenue" name="Receita"  stroke="var(--green)"  strokeWidth={2} fill="url(#gRevenue)" />
+              <Area type="monotone" dataKey="costs"   name="Custos"   stroke="var(--orange)" strokeWidth={2} fill="url(#gCosts)" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Breakdown</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Por Categoria</p>
+          <ResponsiveContainer width="100%" height={160}>
+            <PieChart>
+              <Pie data={revenueByCategory} dataKey="value" cx="50%" cy="50%" innerRadius={44} outerRadius={72} paddingAngle={3} strokeWidth={0}>
+                {revenueByCategory.map((entry, i) => (
+                  <Cell key={i} fill={entry.color} opacity={0.85} />
+                ))}
+              </Pie>
+              <Tooltip formatter={(v: number) => `R$ ${v.toLocaleString('pt-BR')}`} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+            {revenueByCategory.map((c, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: 2, background: c.color, flexShrink: 0 }} />
+                  <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>{c.name}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <span className="font-mono" style={{ fontSize: 12, color: 'var(--text-1)', fontWeight: 600, fontFamily: 'Space Mono, monospace' }}>
+                    R$ {(c.value / 1000).toFixed(1)}k
+                  </span>
+                  <span style={{ fontSize: 11, color: 'var(--text-3)', width: 30, textAlign: 'right' }}>{c.pct}%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Transactions table */}
+      <div className="card" style={{ padding: 'var(--space-6)' }}>
+        <p className="section-label">Histórico</p>
+        <p className="section-title" style={{ marginBottom: 20 }}>Últimas Transações</p>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                {['Cliente', 'Plano', 'Valor', 'Data', 'Status'].map(h => (
+                  <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '.06em', whiteSpace: 'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {recentTransactions.map((tx, i) => (
+                <tr key={tx.id}
+                  style={{ borderBottom: i < recentTransactions.length - 1 ? '1px solid var(--border)' : 'none' }}
+                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--elevated)')}
+                  onMouseLeave={e => (e.currentTarget.style.background = '')}
+                >
+                  <td style={{ padding: '12px', fontSize: 13.5, fontWeight: 500, color: 'var(--text-1)' }}>{tx.client}</td>
+                  <td style={{ padding: '12px', fontSize: 13, color: 'var(--text-2)' }}>{tx.plan}</td>
+                  <td style={{ padding: '12px' }}>
+                    <span className="font-mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>
+                      R$ {tx.value.toLocaleString('pt-BR')}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px', fontSize: 12.5, color: 'var(--text-3)', fontFamily: 'Space Mono, monospace' }}>{tx.date}</td>
+                  <td style={{ padding: '12px' }}>
+                    <StatusBadge status={tx.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </PageShell>
+  )
+}
+
+=== src/pages/Instagram.tsx ===
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { PageShell } from '../components/layout/PageShell'
+import { KpiCard } from '../components/dashboard/KpiCard'
+import { TICK, AXIS, TOOLTIP_STYLE } from '../lib/chartConfig'
+import { instagramGrowth, instagramByFormat, topPosts } from '../lib/mockData'
+
+const curr = instagramGrowth[instagramGrowth.length - 1]
+const prev = instagramGrowth[instagramGrowth.length - 2]
+
+const FORMAT_EMOJI: Record<string, string> = { Reels: '🎬', Feed: '🖼️', Stories: '⚡', Carrossel: '📑' }
+
+export function Instagram() {
+  return (
+    <PageShell title="Instagram" subtitle="Crescimento, engajamento e performance de conteúdo">
+      {/* KPIs */}
+      <div className="grid-kpi">
+        <KpiCard label="Seguidores"  value={curr.followers}   previous={prev.followers}   accent="var(--purple)" delay={0}   />
+        <KpiCard label="Alcance"     value={curr.reach}       previous={prev.reach}       accent="var(--blue)"   delay={70}  />
+        <KpiCard label="Impressões"  value={curr.impressions} previous={prev.impressions} accent="var(--green)"  delay={140} />
+        <KpiCard label="Engajamento" value={curr.engagement}  previous={prev.engagement}  accent="var(--orange)" delay={210} suffix="%" format="decimal" />
+      </div>
+
+      {/* Followers area + Format breakdown */}
+      <div className="grid-chart-sm">
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Crescimento</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Seguidores ao Longo do Tempo</p>
+          <ResponsiveContainer width="100%" height={210}>
+            <AreaChart data={instagramGrowth}>
+              <defs>
+                <linearGradient id="gFollowers" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%"  stopColor="var(--purple)" stopOpacity={0.15} />
+                  <stop offset="95%" stopColor="var(--purple)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="month" tick={TICK} {...AXIS} />
+              <YAxis tickFormatter={v => `${(v / 1000).toFixed(0)}k`} tick={TICK} {...AXIS} width={40} />
+              <Tooltip {...TOOLTIP_STYLE} formatter={(v: number) => v.toLocaleString('pt-BR')} />
+              <Area type="monotone" dataKey="followers" name="Seguidores" stroke="var(--purple)" strokeWidth={2.5} fill="url(#gFollowers)" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Formatos</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Engajamento por Tipo</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {instagramByFormat.map((f, i) => (
+              <div key={i} style={{ padding: '12px 14px', background: 'var(--elevated)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 16 }}>{FORMAT_EMOJI[f.format]}</span>
+                    <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text-1)' }}>{f.format}</span>
+                  </div>
+                  <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--purple)', fontFamily: 'Space Mono, monospace' }}>
+                    {f.avgEngagement}%
+                  </span>
+                </div>
+                <p style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+                  {f.posts} posts · alcance médio {f.avgReach.toLocaleString('pt-BR')}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Reach bar + Top posts */}
+      <div className="grid-half">
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Alcance</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Alcance & Impressões por Mês</p>
+          <ResponsiveContainer width="100%" height={190}>
+            <BarChart data={instagramGrowth} barGap={4} barCategoryGap="35%">
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="month" tick={TICK} {...AXIS} />
+              <YAxis tickFormatter={v => `${(v / 1000).toFixed(0)}k`} tick={TICK} {...AXIS} width={40} />
+              <Tooltip {...TOOLTIP_STYLE} formatter={(v: number) => v.toLocaleString('pt-BR')} />
+              <Bar dataKey="reach"       name="Alcance"    fill="var(--blue)"   radius={[3, 3, 0, 0]} opacity={0.85} />
+              <Bar dataKey="impressions" name="Impressões" fill="var(--purple)" radius={[3, 3, 0, 0]} opacity={0.65} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Top Conteúdo</p>
+          <p className="section-title" style={{ marginBottom: 16 }}>Posts com Melhor Performance</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {topPosts.slice(0, 4).map((p, i) => (
+              <div key={p.id} style={{ padding: '11px 13px', background: 'var(--elevated)', borderRadius: 9, border: '1px solid var(--border)', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-3)', fontFamily: 'Space Mono, monospace', marginTop: 2, minWidth: 16 }}>
+                  #{i + 1}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 3, background: 'var(--purple2)', color: 'var(--purple)' }}>{p.type}</span>
+                    <span style={{ fontSize: 10, color: 'var(--text-3)' }}>{p.date}</span>
+                  </div>
+                  <p style={{ fontSize: 12.5, color: 'var(--text-1)', fontWeight: 500, lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {p.caption}
+                  </p>
+                  <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 4 }}>
+                    ❤️ {p.likes.toLocaleString()} · 💬 {p.comments} · 👁️ {p.reach.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </PageShell>
+  )
+}
+
+=== src/pages/Login.tsx ===
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../hooks/useAuth'
+
+function validateEmail(email: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+export function Login() {
+  const [email, setEmail]       = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading]   = useState(false)
+  const [error, setError]       = useState<string | null>(null)
+  const navigate = useNavigate()
+  const { signIn } = useAuth()
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+
+    if (!validateEmail(email)) {
+      setError('Digite um e-mail válido.')
+      return
+    }
+    if (password.length < 6) {
+      setError('A senha precisa ter pelo menos 6 caracteres.')
+      return
+    }
+
+    setLoading(true)
+    const { error: authError } = await signIn(email, password)
+    setLoading(false)
+
+    if (authError) {
+      setError('E-mail ou senha incorretos.')
+      return
+    }
+
+    navigate('/')
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg)' }}>
+      {/* Left — brand */}
+      <div style={{
+        flex: 1, background: 'var(--surface)', borderRight: '1px solid var(--border)',
+        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+        padding: '48px 56px', position: 'relative', overflow: 'hidden',
+      }}>
+        <div style={{
+          position: 'absolute', bottom: -100, right: -100,
+          width: 480, height: 480, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(5,150,105,.08) 0%, transparent 70%)',
+          pointerEvents: 'none',
+        }} />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ width: 34, height: 34, background: 'var(--green)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.8" strokeLinecap="round">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+            </svg>
+          </div>
+          <div>
+            <p className="font-display" style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-1)', lineHeight: 1, letterSpacing: '-.3px' }}>Mindor</p>
+            <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 500, letterSpacing: '.04em' }}>Growth Portal</p>
+          </div>
+        </div>
+
+        <div>
+          <h1 className="font-display" style={{ fontSize: 44, fontWeight: 800, color: 'var(--text-1)', lineHeight: 1.1, letterSpacing: '-1.2px', marginBottom: 18 }}>
+            O crescimento<br />
+            <span style={{ color: 'var(--green)' }}>do seu negócio</span><br />
+            começa aqui.
+          </h1>
+          <p style={{ fontSize: 15, color: 'var(--text-2)', lineHeight: 1.7, maxWidth: 380 }}>
+            Acompanhe faturamento, campanhas, redes sociais e metas — tudo em um único lugar,
+            atualizado pela sua equipe de growth.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', gap: 40 }}>
+          {[
+            { value: '+69%', label: 'crescimento médio' },
+            { value: '8.3×', label: 'ROAS médio' },
+            { value: '100%', label: 'transparência' },
+          ].map(s => (
+            <div key={s.label}>
+              <p className="font-mono" style={{ fontSize: 22, fontWeight: 700, color: 'var(--green)', fontFamily: 'Space Mono, monospace' }}>{s.value}</p>
+              <p style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{s.label}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Right — form */}
+      <div style={{ width: 440, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px' }}>
+        <div style={{ width: '100%', maxWidth: 340 }}>
+          <h2 className="font-display" style={{ fontSize: 26, fontWeight: 700, color: 'var(--text-1)', marginBottom: 6 }}>
+            Acessar Portal
+          </h2>
+          <p style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 32 }}>
+            Entre com suas credenciais.
+          </p>
+
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {error && (
+              <div style={{
+                padding: '10px 14px',
+                background: 'var(--red2)',
+                border: '1px solid var(--red)',
+                borderRadius: 'var(--radius-md)',
+                color: 'var(--red)',
+                fontSize: 13,
+              }}>
+                {error}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-2)', letterSpacing: '.03em' }}>E-mail</label>
+              <input
+                type="email"
+                value={email}
+                onChange={e => { setEmail(e.target.value); setError(null) }}
+                placeholder="você@empresa.com.br"
+                required
+                style={{
+                  padding: '10px 14px', background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-md)', color: 'var(--text-1)',
+                  fontSize: 14, outline: 'none', fontFamily: 'DM Sans, sans-serif',
+                  transition: 'border-color .15s',
+                }}
+                onFocus={e => (e.target.style.borderColor = 'var(--green)')}
+                onBlur={e => (e.target.style.borderColor = 'var(--border)')}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-2)', letterSpacing: '.03em' }}>Senha</label>
+              <input
+                type="password"
+                value={password}
+                onChange={e => { setPassword(e.target.value); setError(null) }}
+                placeholder="••••••••"
+                required
+                style={{
+                  padding: '10px 14px', background: 'var(--surface)',
+                  border: '1px solid var(--border)', borderRadius: 'var(--radius-md)',
+                  color: 'var(--text-1)', fontSize: 14, outline: 'none',
+                  fontFamily: 'DM Sans, sans-serif', transition: 'border-color .15s',
+                }}
+                onFocus={e => (e.target.style.borderColor = 'var(--green)')}
+                onBlur={e => (e.target.style.borderColor = 'var(--border)')}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              style={{
+                marginTop: 8, padding: '11px',
+                background: loading ? 'var(--elevated)' : 'var(--green)',
+                border: 'none', borderRadius: 'var(--radius-md)',
+                color: loading ? 'var(--text-3)' : '#fff',
+                fontSize: 14, fontWeight: 700,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                fontFamily: 'Syne, sans-serif', letterSpacing: '.02em',
+                transition: 'all .15s',
+                boxShadow: loading ? 'none' : '0 2px 8px rgba(5,150,105,.25)',
+              }}
+            >
+              {loading ? 'Entrando...' : 'Entrar no Portal'}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+=== src/pages/Marketing.tsx ===
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { PageShell } from '../components/layout/PageShell'
+import { KpiCard } from '../components/dashboard/KpiCard'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { TICK, AXIS, TOOLTIP_STYLE } from '../lib/chartConfig'
+import { campaigns, marketingByChannel, dailyAdData, currentPeriod, previousPeriod } from '../lib/mockData'
+
+const CHANNEL_COLORS = ['var(--blue)', 'var(--purple)', 'var(--green)']
+
+export function Marketing() {
+  const cpl     = currentPeriod.investment / currentPeriod.leads
+  const prevCpl = previousPeriod.investment / previousPeriod.leads
+
+  return (
+    <PageShell title="Marketing" subtitle="Campanhas, anúncios e performance de mídia paga">
+      {/* KPIs */}
+      <div className="grid-kpi">
+        <KpiCard label="Investimento"  value={currentPeriod.investment} previous={previousPeriod.investment} format="currency" accent="var(--orange)"  delay={0}   />
+        <KpiCard label="Leads Gerados" value={currentPeriod.leads}      previous={previousPeriod.leads}                        accent="var(--purple)" delay={70}  />
+        <KpiCard label="CPL"           value={cpl}                      previous={prevCpl}                   format="currency" accent="var(--blue)"   delay={140} />
+        <KpiCard label="ROAS"          value={currentPeriod.roas}       previous={previousPeriod.roas}       format="decimal"  accent="var(--green)"  delay={210} suffix="x" />
+      </div>
+
+      {/* Daily spend + Channel bars */}
+      <div className="grid-chart-lg">
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Diário</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Gasto & Leads — Últimos 7 dias</p>
+          <ResponsiveContainer width="100%" height={210}>
+            <LineChart data={dailyAdData}>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="day" tick={TICK} {...AXIS} />
+              <YAxis yAxisId="l" tick={TICK} {...AXIS} width={44} />
+              <YAxis yAxisId="r" orientation="right" tick={TICK} {...AXIS} width={30} />
+              <Tooltip {...TOOLTIP_STYLE} />
+              <Line yAxisId="l" type="monotone" dataKey="spend" name="Gasto (R$)" stroke="var(--orange)" strokeWidth={2} dot={{ r: 3, fill: 'var(--orange)' }} />
+              <Line yAxisId="r" type="monotone" dataKey="leads" name="Leads"      stroke="var(--purple)" strokeWidth={2} dot={{ r: 3, fill: 'var(--purple)' }} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card" style={{ padding: 'var(--space-6)' }}>
+          <p className="section-label">Canais</p>
+          <p className="section-title" style={{ marginBottom: 20 }}>Por Canal</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {marketingByChannel.filter(c => c.investment > 0).map((c, i) => {
+              const total = marketingByChannel.reduce((a, b) => a + b.investment, 0)
+              const pct = Math.round((c.investment / total) * 100)
+              return (
+                <div key={i}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-1)', fontWeight: 500 }}>{c.channel}</span>
+                    <div style={{ display: 'flex', gap: 12 }}>
+                      <span className="font-mono" style={{ fontSize: 12, color: 'var(--text-2)', fontFamily: 'Space Mono, monospace' }}>
+                        R$ {(c.investment / 1000).toFixed(1)}k
+                      </span>
+                      <span style={{ fontSize: 11, color: 'var(--text-3)', width: 28, textAlign: 'right' }}>{pct}%</span>
+                    </div>
+                  </div>
+                  <div style={{ height: 4, background: 'var(--elevated)', borderRadius: 2, border: '1px solid var(--border)', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${pct}%`, background: CHANNEL_COLORS[i], borderRadius: 2 }} />
+                  </div>
+                  {c.leads > 0 && (
+                    <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 3 }}>
+                      {c.leads} leads · ROAS {c.roas}x
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Campaigns table */}
+      <div className="card" style={{ padding: 'var(--space-6)' }}>
+        <p className="section-label">Campanhas</p>
+        <p className="section-title" style={{ marginBottom: 20 }}>Todas as Campanhas</p>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                {['Campanha', 'Canal', 'Status', 'Verba', 'Gasto', 'Leads', 'CPL', 'ROAS'].map(h => (
+                  <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '.06em', whiteSpace: 'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {campaigns.map((c, i) => (
+                <tr key={c.id}
+                  style={{ borderBottom: i < campaigns.length - 1 ? '1px solid var(--border)' : 'none' }}
+                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--elevated)')}
+                  onMouseLeave={e => (e.currentTarget.style.background = '')}
+                >
+                  <td style={{ padding: '12px', fontSize: 13.5, fontWeight: 500, color: 'var(--text-1)', maxWidth: 220 }}>{c.name}</td>
+                  <td style={{ padding: '12px', fontSize: 12.5, color: 'var(--text-2)' }}>{c.channel}</td>
+                  <td style={{ padding: '12px' }}>
+                    <StatusBadge status={c.status} />
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <span className="font-mono" style={{ fontSize: 12.5, color: 'var(--text-2)', fontFamily: 'Space Mono, monospace' }}>R$ {c.budget.toLocaleString('pt-BR')}</span>
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>R$ {c.spent.toLocaleString('pt-BR')}</span>
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <span className="font-mono" style={{ fontSize: 12.5, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>{c.leads}</span>
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <span className="font-mono" style={{ fontSize: 12.5, color: c.cpl > 0 && c.cpl < 25 ? 'var(--green)' : c.cpl > 0 ? 'var(--amber)' : 'var(--text-3)', fontFamily: 'Space Mono, monospace' }}>
+                      {c.cpl > 0 ? `R$ ${c.cpl.toFixed(2)}` : '—'}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 700, color: c.roas >= 8 ? 'var(--green)' : c.roas > 0 ? 'var(--amber)' : 'var(--text-3)', fontFamily: 'Space Mono, monospace' }}>
+                      {c.roas > 0 ? `${c.roas}x` : '—'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </PageShell>
+  )
+}
+
+=== src/pages/Metas.tsx ===
+import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts'
+import { PageShell } from '../components/layout/PageShell'
+import { AnimatedEntry } from '../components/ui/AnimatedEntry'
+import { mockGoals, completedGoals } from '../lib/mockData'
+import { goalColor, fmtGoal } from '../lib/utils'
+import type { Goal } from '../types'
+
+function GoalCard({ goal, index }: { goal: Goal; index: number }) {
+  const pct   = Math.min(100, (goal.current / goal.target) * 100)
+  const color = goalColor(pct)
+
+  return (
+    <AnimatedEntry delay={100 + index * 70}>
+      <div className="card" style={{ padding: '18px 20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <span style={{ fontSize: 20 }}>{goal.icon}</span>
+          <div style={{ flex: 1 }}>
+            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-1)' }}>{goal.title}</p>
+            <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 1 }}>Meta até {goal.deadline}</p>
+          </div>
+          <span style={{ fontSize: 13, fontWeight: 700, padding: '3px 10px', borderRadius: 5, background: color + '18', color, fontFamily: 'Space Mono, monospace' }}>
+            {pct.toFixed(0)}%
+          </span>
+        </div>
+
+        <div style={{ height: 6, background: 'var(--elevated)', borderRadius: 3, border: '1px solid var(--border)', marginBottom: 10, overflow: 'hidden' }}>
+          <div style={{
+            height: '100%', width: `${pct}%`,
+            background: `linear-gradient(90deg, ${color}cc, ${color})`,
+            borderRadius: 3,
+            transition: 'width 1.2s cubic-bezier(.4,0,.2,1)',
+          }} />
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <span className="font-mono" style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', fontFamily: 'Space Mono, monospace' }}>
+              {fmtGoal(goal.current, goal)}
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--text-3)', marginLeft: 6 }}>
+              / {fmtGoal(goal.target, goal)}
+            </span>
+          </div>
+          <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+            falta {fmtGoal(goal.target - goal.current, goal)}
+          </span>
+        </div>
+      </div>
+    </AnimatedEntry>
+  )
+}
+
+const radarData = [
+  { subject: 'Receita',     value: 82 },
+  { subject: 'Leads',       value: 78 },
+  { subject: 'ROAS',        value: 74 },
+  { subject: 'Engajamento', value: 71 },
+  { subject: 'Seguidores',  value: 80 },
+  { subject: 'Ticket',      value: 69 },
+]
+
+const total  = mockGoals.length + completedGoals.length
+const avgPct = Math.round(mockGoals.reduce((a, g) => a + (g.current / g.target) * 100, 0) / mockGoals.length)
+
+export function Metas() {
+  return (
+    <PageShell title="Metas" subtitle="Acompanhe todos os objetivos do período">
+      {/* Summary row */}
+      <div className="grid-kpi">
+        {[
+          { label: 'Metas Ativas',    value: `${mockGoals.length}`,      sub: 'em andamento',    accent: 'var(--blue)'   },
+          { label: 'Concluídas',      value: `${completedGoals.length}`, sub: 'neste ciclo',     accent: 'var(--green)'  },
+          { label: 'Progresso Médio', value: `${avgPct}%`,               sub: 'das metas ativas', accent: 'var(--purple)' },
+          { label: 'Total de Metas',  value: `${total}`,                 sub: 'desde o início',  accent: 'var(--amber)'  },
+        ].map((s, i) => (
+          <AnimatedEntry key={s.label} delay={i * 70}>
+            <div className="card" style={{ padding: 'var(--space-5) 22px', borderTop: `2.5px solid ${s.accent}` }}>
+              <p style={{ fontSize: 'var(--text-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--text-3)', marginBottom: 10 }}>{s.label}</p>
+              <p className="font-mono" style={{ fontSize: 'var(--text-3xl)', fontWeight: 700, color: 'var(--text-1)', marginBottom: 4, letterSpacing: '-1px' }}>{s.value}</p>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-3)' }}>{s.sub}</p>
+            </div>
+          </AnimatedEntry>
+        ))}
+      </div>
+
+      {/* Goals grid + Radar */}
+      <div className="grid-chart-sm">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ marginBottom: 4 }}>
+            <p className="section-label">Em Andamento</p>
+            <p className="section-title">Metas Ativas</p>
+          </div>
+          {mockGoals.map((g, i) => <GoalCard key={g.id} goal={g} index={i} />)}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div className="card" style={{ padding: 'var(--space-6)' }}>
+            <p className="section-label">Visão</p>
+            <p className="section-title" style={{ marginBottom: 16 }}>Radar de Performance</p>
+            <ResponsiveContainer width="100%" height={200}>
+              <RadarChart data={radarData}>
+                <PolarGrid stroke="var(--border)" />
+                <PolarAngleAxis dataKey="subject" tick={{ fill: 'var(--text-3)', fontSize: 11 }} />
+                <Radar dataKey="value" stroke="var(--green)" strokeWidth={2} fill="var(--green)" fillOpacity={0.12} />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="card" style={{ padding: 'var(--space-5)' }}>
+            <p className="section-label">Histórico</p>
+            <p className="section-title" style={{ marginBottom: 14 }}>Metas Concluídas</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {completedGoals.map(g => (
+                <div key={g.id} style={{ padding: '10px 12px', background: 'var(--elevated)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 16 }}>{g.icon}</span>
+                  <div style={{ flex: 1 }}>
+                    <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-1)', lineHeight: 1.3 }}>{g.title}</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Concluída em {g.completedAt}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </PageShell>
+  )
+}
+
+=== src/pages/StubPage.tsx ===
+import { TopBar } from '../components/layout/TopBar'
+import { useAuth } from '../hooks/useAuth'
+
+interface Props {
+  title: string
+  icon: string
+  description: string
+}
+
+export function StubPage({ title, icon, description }: Props) {
+  const { profile } = useAuth()
+  if (!profile) return null
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <TopBar profile={profile} title={title} />
+      <div style={{
+        flex: 1,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexDirection: 'column',
+        gap: 16,
+        color: 'var(--text-muted)',
+      }}>
+        <div style={{ fontSize: 48 }}>{icon}</div>
+        <div className="font-display" style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-secondary)' }}>
+          {title}
+        </div>
+        <div style={{ fontSize: 14, color: 'var(--text-muted)', maxWidth: 360, textAlign: 'center', lineHeight: 1.6 }}>
+          {description}
+        </div>
+        <div style={{
+          marginTop: 8,
+          padding: '6px 16px',
+          border: '1px solid var(--border)',
+          borderRadius: 6,
+          fontSize: 12,
+          color: 'var(--green)',
+          background: 'var(--green-dim)',
+        }}>
+          Em desenvolvimento
+        </div>
+      </div>
+    </div>
+  )
+}
+
+=== src/pages/TimelinePage.tsx ===
+import { useState } from 'react'
+import { PageShell } from '../components/layout/PageShell'
+import { mockTimeline } from '../lib/mockData'
+import type { TimelineEventType } from '../types'
+
+const CFG: Record<TimelineEventType, { color: string; bg: string; label: string; symbol: string }> = {
+  milestone:   { color: 'var(--amber)',  bg: 'var(--amber2)',  label: 'Marco',       symbol: '⭐' },
+  campaign:    { color: 'var(--purple)', bg: 'var(--purple2)', label: 'Campanha',    symbol: '🚀' },
+  achievement: { color: 'var(--green)',  bg: 'var(--green2)',  label: 'Conquista',   symbol: '🏆' },
+  update:      { color: 'var(--blue)',   bg: 'var(--blue2)',   label: 'Atualização', symbol: '⚡' },
+}
+
+const ALL_FILTERS: { key: TimelineEventType | 'all'; label: string }[] = [
+  { key: 'all',         label: 'Todos'        },
+  { key: 'milestone',   label: 'Marcos'       },
+  { key: 'campaign',    label: 'Campanhas'    },
+  { key: 'achievement', label: 'Conquistas'   },
+  { key: 'update',      label: 'Atualizações' },
+]
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
+}
+
+export function TimelinePage() {
+  const [filter, setFilter] = useState<TimelineEventType | 'all'>('all')
+
+  const filtered = filter === 'all'
+    ? mockTimeline
+    : mockTimeline.filter(e => e.type === filter)
+
+  const countByType = (type: TimelineEventType) => mockTimeline.filter(e => e.type === type).length
+
+  return (
+    <PageShell title="Linha do Tempo" subtitle="Todo o histórico da parceria de crescimento">
+      {/* Stats */}
+      <div className="grid-kpi">
+        {([['milestone','Marcos','var(--amber)'],['campaign','Campanhas','var(--purple)'],['achievement','Conquistas','var(--green)'],['update','Atualizações','var(--blue)']] as [TimelineEventType, string, string][]).map(([type, label, color]) => (
+          <div key={type} className="card" style={{ padding: '16px 20px', borderTop: `2.5px solid ${color}` }}>
+            <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--text-3)', marginBottom: 8 }}>{label}</p>
+            <p className="font-mono" style={{ fontSize: 30, fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-1px' }}>{countByType(type)}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Filter bar + timeline */}
+      <div className="card" style={{ padding: '24px' }}>
+        {/* Filters */}
+        <div style={{ display: 'flex', gap: 6, marginBottom: 28 }}>
+          {ALL_FILTERS.map(f => (
+            <button
+              key={f.key}
+              onClick={() => setFilter(f.key)}
+              style={{
+                padding: '5px 14px',
+                borderRadius: 6,
+                border: f.key === filter ? `1px solid ${f.key === 'all' ? 'var(--green)' : CFG[f.key as TimelineEventType]?.color ?? 'var(--green)'}` : '1px solid var(--border)',
+                background: f.key === filter ? (f.key === 'all' ? 'var(--green2)' : (CFG[f.key as TimelineEventType]?.bg ?? 'var(--green2)')) : 'transparent',
+                color: f.key === filter ? (f.key === 'all' ? 'var(--green)' : (CFG[f.key as TimelineEventType]?.color ?? 'var(--green)')) : 'var(--text-2)',
+                fontSize: 12.5,
+                fontWeight: f.key === filter ? 600 : 400,
+                cursor: 'pointer',
+                transition: 'all .15s',
+              }}
+            >
+              {f.label}
+              {f.key !== 'all' && (
+                <span style={{ marginLeft: 6, fontSize: 11, opacity: .7 }}>
+                  {countByType(f.key as TimelineEventType)}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Events */}
+        <div style={{ paddingLeft: 8 }}>
+          {filtered.map((event, i) => {
+            const cfg = CFG[event.type]
+            const isLast = i === filtered.length - 1
+            return (
+              <div key={event.id} style={{ display: 'flex', gap: 0 }}>
+                {/* Spine */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 24, flexShrink: 0 }}>
+                  <div style={{
+                    width: 12, height: 12, borderRadius: '50%', background: cfg.color, flexShrink: 0,
+                    marginTop: 3, border: `3px solid ${cfg.color}30`, zIndex: 1,
+                  }} />
+                  {!isLast && <div style={{ flex: 1, width: 1, background: 'var(--border)', minHeight: 16, marginTop: 4 }} />}
+                </div>
+
+                {/* Content */}
+                <div style={{
+                  flex: 1, paddingLeft: 16,
+                  paddingBottom: isLast ? 0 : 28,
+                  marginTop: -2,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <div style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 4,
+                      padding: '2px 8px', borderRadius: 4,
+                      background: cfg.bg, border: `1px solid ${cfg.color}25`,
+                    }}>
+                      <span style={{ fontSize: 10 }}>{cfg.symbol}</span>
+                      <span style={{ fontSize: 10.5, color: cfg.color, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' }}>
+                        {cfg.label}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+                      {fmtDate(event.date)}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-1)', marginBottom: 4 }}>
+                    {event.title}
+                  </p>
+                  <p style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.6, maxWidth: 580 }}>
+                    {event.description}
+                  </p>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {filtered.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
+            Nenhum evento deste tipo registrado ainda.
+          </div>
+        )}
+      </div>
+    </PageShell>
+  )
+}
+
+=== src/types/index.ts ===
+export interface Client {
+  id: string
+  name: string
+  slug: string
+  niche: string
+  logo?: string
+}
+
+export interface Profile {
+  id: string
+  client_id: string
+  name: string
+  email: string
+  role: 'client' | 'admin'
+  client?: Client
+}
+
+export interface MetricMonth {
+  month: string       // "Jan/26"
+  revenue: number
+  investment: number
+  leads: number
+  roas: number
+  followers: number
+  engagement: number  // percentage
+  reach: number
+}
+
+export interface Goal {
+  id: string
+  title: string
+  category: 'revenue' | 'followers' | 'leads' | 'roas' | 'custom'
+  target: number
+  current: number
+  unit: string
+  unitPrefix?: boolean // true = "R$ 80k", false = "80k leads"
+  deadline: string
+  icon: string
+}
+
+export type TimelineEventType = 'milestone' | 'campaign' | 'achievement' | 'update'
+
+export interface TimelineEvent {
+  id: string
+  type: TimelineEventType
+  title: string
+  description: string
+  date: string // ISO
+}
+
+export interface HealthBreakdown {
+  label: string
+  score: number
+  weight: number
+  color: string
+}
+

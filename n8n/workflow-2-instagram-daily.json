@@ -1,0 +1,203 @@
+{
+  "name": "02 - Instagram Daily Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 10 * * *" }]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "Cron — 07h BRT (10h UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, ig_user_id FROM clients WHERE status IN (1, 3) AND ig_user_id IS NOT NULL ORDER BY name"
+      },
+      "id": "fetch-clients",
+      "name": "Supabase — Listar clientes com IG",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": { "reset": false }
+      },
+      "id": "split-batches",
+      "name": "Split in Batches (5)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $json.ig_user_id }}/insights",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "metric", "value": "follower_count,reach,impressions,profile_views,website_clicks" },
+            { "name": "period", "value": "day" },
+            { "name": "since", "value": "={{ Math.floor(Date.now()/1000) - 3*86400 }}" },
+            { "name": "until", "value": "={{ Math.floor(Date.now()/1000) }}" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "ig-profile-insights",
+      "name": "Meta — IG Profile Insights",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [900, 160]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Split in Batches (5)').item.json.ig_user_id }}/media",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,media_type,timestamp,like_count,comments_count,insights.metric(reach,saved,shares,impressions,plays)" },
+            { "name": "limit", "value": "25" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "ig-media",
+      "name": "Meta — IG Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [900, 340]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Split in Batches (5)').item.json.ig_user_id }}/stories",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,timestamp,insights.metric(impressions,reach,replies,exits,taps_forward,taps_back)" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "ig-stories",
+      "name": "Meta — IG Stories",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [900, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforma métricas de perfil IG por dia\nconst clientId = $('Split in Batches (5)').item.json.id;\nconst igUserId = $('Split in Batches (5)').item.json.ig_user_id;\nconst items = $input.all();\n\n// Agrupa por data\nconst byDate = {};\nfor (const item of items) {\n  const metrics = item.json.data ?? [];\n  for (const metric of metrics) {\n    for (const point of metric.values ?? []) {\n      const date = point.end_time.slice(0, 10);\n      if (!byDate[date]) byDate[date] = { date, client_id: clientId, ig_user_id: igUserId };\n      byDate[date][metric.name] = point.value;\n    }\n  }\n}\n\nreturn Object.values(byDate).map(r => ({ json: r }));"
+      },
+      "id": "transform-ig-profile",
+      "name": "Transform — IG Profile",
+      "type": "n8n-nodes-base.code",
+      "position": [1120, 160]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforma posts\nconst clientId = $('Split in Batches (5)').item.json.id;\nconst igUserId = $('Split in Batches (5)').item.json.ig_user_id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const posts = item.json.data ?? [];\n  for (const post of posts) {\n    const ins = {};\n    for (const m of post.insights?.data ?? []) {\n      ins[m.name] = m.values?.[0]?.value ?? 0;\n    }\n    rows.push({\n      client_id: clientId,\n      ig_user_id: igUserId,\n      post_id: post.id,\n      media_type: post.media_type,\n      published_at: post.timestamp,\n      likes: post.like_count ?? 0,\n      comments: post.comments_count ?? 0,\n      reach: ins.reach ?? 0,\n      saves: ins.saved ?? 0,\n      shares: ins.shares ?? 0,\n      impressions: ins.impressions ?? 0,\n      plays: ins.plays ?? null\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-ig-posts",
+      "name": "Transform — IG Posts",
+      "type": "n8n-nodes-base.code",
+      "position": [1120, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforma stories\nconst clientId = $('Split in Batches (5)').item.json.id;\nconst igUserId = $('Split in Batches (5)').item.json.ig_user_id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const stories = item.json.data ?? [];\n  for (const story of stories) {\n    const ins = {};\n    for (const m of story.insights?.data ?? []) {\n      ins[m.name] = m.values?.[0]?.value ?? 0;\n    }\n    rows.push({\n      client_id: clientId,\n      ig_user_id: igUserId,\n      story_id: story.id,\n      published_at: story.timestamp,\n      impressions: ins.impressions ?? 0,\n      reach: ins.reach ?? 0,\n      replies: ins.replies ?? 0,\n      exits: ins.exits ?? 0,\n      taps_forward: ins.taps_forward ?? 0,\n      taps_back: ins.taps_back ?? 0\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-ig-stories",
+      "name": "Transform — IG Stories",
+      "type": "n8n-nodes-base.code",
+      "position": [1120, 520]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "instagram_insights",
+        "columns": "client_id,date",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-ig-insights",
+      "name": "Supabase — Upsert instagram_insights",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1340, 160]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "instagram_posts",
+        "columns": "post_id",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-ig-posts",
+      "name": "Supabase — Upsert instagram_posts",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1340, 340]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "instagram_stories",
+        "columns": "story_id",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-ig-stories",
+      "name": "Supabase — Upsert instagram_stories",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1340, 520]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "sync_log",
+        "dataMode": "defineBelow",
+        "valuesToSend": {
+          "values": [
+            { "column": "workflow", "value": "instagram_daily" },
+            { "column": "status", "value": "success" },
+            { "column": "synced_at", "value": "={{ new Date().toISOString() }}" }
+          ]
+        }
+      },
+      "id": "sync-log",
+      "name": "Supabase — Sync log",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1560, 340]
+    }
+  ],
+  "connections": {
+    "Cron — 07h BRT (10h UTC)": { "main": [[{ "node": "Supabase — Listar clientes com IG", "type": "main", "index": 0 }]] },
+    "Supabase — Listar clientes com IG": { "main": [[{ "node": "Split in Batches (5)", "type": "main", "index": 0 }]] },
+    "Split in Batches (5)": {
+      "main": [
+        [
+          { "node": "Meta — IG Profile Insights", "type": "main", "index": 0 },
+          { "node": "Meta — IG Media", "type": "main", "index": 0 },
+          { "node": "Meta — IG Stories", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Meta — IG Profile Insights": { "main": [[{ "node": "Transform — IG Profile", "type": "main", "index": 0 }]] },
+    "Meta — IG Media": { "main": [[{ "node": "Transform — IG Posts", "type": "main", "index": 0 }]] },
+    "Meta — IG Stories": { "main": [[{ "node": "Transform — IG Stories", "type": "main", "index": 0 }]] },
+    "Transform — IG Profile": { "main": [[{ "node": "Supabase — Upsert instagram_insights", "type": "main", "index": 0 }]] },
+    "Transform — IG Posts": { "main": [[{ "node": "Supabase — Upsert instagram_posts", "type": "main", "index": 0 }]] },
+    "Transform — IG Stories": { "main": [[{ "node": "Supabase — Upsert instagram_stories", "type": "main", "index": 0 }]] },
+    "Supabase — Upsert instagram_insights": { "main": [[{ "node": "Supabase — Sync log", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "notes": "Roda diariamente às 07h BRT (10h UTC). Sincroniza métricas de perfil, posts e stories do Instagram para todos os clientes com ig_user_id cadastrado. Credenciais necessárias: Supabase Postgres, Meta Token (header auth)."
+}

@@ -1,0 +1,99 @@
+{
+  "name": "03 - Meta Token Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 12 * * 1" }]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "Cron — Segunda 09h BRT (12h UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/debug_token",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "input_token", "value": "={{ $credentials.metaToken }}" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "debug-token",
+      "name": "Meta — Debug Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const token = $input.first().json.data;\nconst expiresAt = token.expires_at ?? 0;\nconst now = Math.floor(Date.now() / 1000);\nconst daysLeft = expiresAt > 0 ? Math.floor((expiresAt - now) / 86400) : 999;\n\nreturn [{\n  json: {\n    is_valid: token.is_valid,\n    expires_at: expiresAt > 0 ? new Date(expiresAt * 1000).toISOString() : 'não expira',\n    days_left: daysLeft,\n    scopes: token.scopes ?? [],\n    needs_alert: daysLeft < 14\n  }\n}];"
+      },
+      "id": "check-expiry",
+      "name": "Verificar Expiração",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.needs_alert }}", "value2": true }]
+        }
+      },
+      "id": "if-needs-alert",
+      "name": "Precisa de alerta?",
+      "type": "n8n-nodes-base.if",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "message": "=⚠️ *Token Meta expirando!*\n\n*Status:* {{ $json.is_valid ? 'Válido' : '❌ INVÁLIDO' }}\n*Expira em:* {{ $json.expires_at }}\n*Dias restantes:* {{ $json.days_left }}\n\nAcesse o Business Manager para renovar o token ou criar um System User Token permanente.",
+        "chatId": "={{ $credentials.telegramChatId }}"
+      },
+      "id": "telegram-alert",
+      "name": "Telegram — Alerta de token",
+      "type": "n8n-nodes-base.telegram",
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } },
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "sync_log",
+        "dataMode": "defineBelow",
+        "valuesToSend": {
+          "values": [
+            { "column": "workflow", "value": "token_monitor" },
+            { "column": "status", "value": "={{ $('Verificar Expiração').item.json.is_valid ? 'success' : 'error' }}" },
+            { "column": "message", "value": "={{ `Token válido por ${$('Verificar Expiração').item.json.days_left} dias` }}" },
+            { "column": "synced_at", "value": "={{ new Date().toISOString() }}" }
+          ]
+        }
+      },
+      "id": "sync-log",
+      "name": "Supabase — Sync log",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1120, 420]
+    }
+  ],
+  "connections": {
+    "Cron — Segunda 09h BRT (12h UTC)": { "main": [[{ "node": "Meta — Debug Token", "type": "main", "index": 0 }]] },
+    "Meta — Debug Token": { "main": [[{ "node": "Verificar Expiração", "type": "main", "index": 0 }]] },
+    "Verificar Expiração": { "main": [[{ "node": "Precisa de alerta?", "type": "main", "index": 0 }]] },
+    "Precisa de alerta?": {
+      "main": [
+        [{ "node": "Telegram — Alerta de token", "type": "main", "index": 0 }],
+        [{ "node": "Supabase — Sync log", "type": "main", "index": 0 }]
+      ]
+    },
+    "Telegram — Alerta de token": { "main": [[{ "node": "Supabase — Sync log", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "notes": "Roda toda segunda-feira às 09h BRT. Alerta via Telegram se o token Meta tiver menos de 14 dias de vida. Migrar para System User Token elimina a necessidade deste workflow."
+}

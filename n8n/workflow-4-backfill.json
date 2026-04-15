@@ -1,0 +1,214 @@
+{
+  "name": "04 - Backfill Manual (90 dias Ads + 30 dias IG)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Trigger Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calcula o range de datas para backfill\nconst now = new Date();\nconst adsFrom = new Date(now);\nadsFrom.setDate(adsFrom.getDate() - 90);\nconst igFrom = new Date(now);\nigFrom.setDate(igFrom.getDate() - 30);\nconst to = now.toISOString().slice(0, 10);\n\nreturn [{\n  json: {\n    ads_from: adsFrom.toISOString().slice(0, 10),\n    ig_from: igFrom.toISOString().slice(0, 10),\n    to\n  }\n}];"
+      },
+      "id": "calc-dates",
+      "name": "Calcular Datas",
+      "type": "n8n-nodes-base.code",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, act_id, ig_user_id FROM clients WHERE status IN (1, 3) ORDER BY name"
+      },
+      "id": "fetch-clients",
+      "name": "Supabase — Listar todos os clientes",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 3,
+        "options": { "reset": false }
+      },
+      "id": "split-batches",
+      "name": "Split in Batches (3)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $json.act_id }}/insights",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "spend,impressions,reach,clicks,actions,action_values,purchase_roas" },
+            { "name": "time_increment", "value": "1" },
+            { "name": "time_range", "value": "={{ JSON.stringify({ since: $('Calcular Datas').item.json.ads_from, until: $('Calcular Datas').item.json.to }) }}" },
+            { "name": "level", "value": "account" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "meta-ads-backfill",
+      "name": "Meta — Ads Backfill (90d)",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [1120, 160]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Split in Batches (3)').item.json.act_id }}/campaigns",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,name,status,insights{spend,impressions,clicks,actions,purchase_roas}" },
+            { "name": "time_range", "value": "={{ JSON.stringify({ since: $('Calcular Datas').item.json.ads_from, until: $('Calcular Datas').item.json.to }) }}" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "meta-campaigns-backfill",
+      "name": "Meta — Campaigns Backfill (90d)",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Split in Batches (3)').item.json.ig_user_id }}/media",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,media_type,timestamp,like_count,comments_count,insights.metric(reach,saved,shares,impressions,plays)" },
+            { "name": "limit", "value": "100" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        },
+        "options": {
+          "ignore404": true
+        }
+      },
+      "id": "ig-media-backfill",
+      "name": "Meta — IG Media Backfill (30d)",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [1120, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reutiliza mesma lógica do workflow diário para transformar ad insights\nconst clientId = $('Split in Batches (3)').item.json.id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const data = item.json.data ?? [];\n  for (const day of data) {\n    const leads = (day.actions ?? []).filter(a => a.action_type === 'lead' || a.action_type === 'offsite_conversion.fb_pixel_lead').reduce((s, a) => s + Number(a.value), 0);\n    const revenue = (day.action_values ?? []).filter(a => a.action_type === 'offsite_conversion.fb_pixel_purchase').reduce((s, a) => s + Number(a.value), 0);\n    const roas = day.purchase_roas?.[0]?.value ? Number(day.purchase_roas[0].value) : 0;\n    rows.push({\n      client_id: clientId,\n      date: day.date_start,\n      spend: Number(day.spend),\n      impressions: Number(day.impressions),\n      reach: Number(day.reach ?? 0),\n      clicks: Number(day.clicks),\n      leads: Math.round(leads),\n      revenue: revenue > 0 ? revenue : null,\n      roas: roas > 0 ? roas : null,\n      cpl: leads > 0 ? Number(day.spend) / leads : null,\n      ctr: Number(day.impressions) > 0 ? (Number(day.clicks) / Number(day.impressions)) * 100 : null\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-ads",
+      "name": "Transform — Ads",
+      "type": "n8n-nodes-base.code",
+      "position": [1340, 160]
+    },
+    {
+      "parameters": {
+        "jsCode": "const clientId = $('Split in Batches (3)').item.json.id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const campaigns = item.json.data ?? [];\n  for (const camp of campaigns) {\n    const ins = camp.insights?.data?.[0];\n    if (!ins) continue;\n    const leads = (ins.actions ?? []).filter(a => a.action_type === 'lead' || a.action_type === 'offsite_conversion.fb_pixel_lead').reduce((s, a) => s + Number(a.value), 0);\n    const roas = ins.purchase_roas?.[0]?.value ? Number(ins.purchase_roas[0].value) : null;\n    rows.push({\n      client_id: clientId,\n      campaign_id: camp.id,\n      campaign_name: camp.name,\n      status: camp.status,\n      date: ins.date_start,\n      spend: Number(ins.spend),\n      impressions: Number(ins.impressions),\n      clicks: Number(ins.clicks),\n      leads: Math.round(leads),\n      roas,\n      cpl: leads > 0 ? Number(ins.spend) / leads : null\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-campaigns",
+      "name": "Transform — Campaigns",
+      "type": "n8n-nodes-base.code",
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const clientId = $('Split in Batches (3)').item.json.id;\nconst igUserId = $('Split in Batches (3)').item.json.ig_user_id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const posts = item.json.data ?? [];\n  for (const post of posts) {\n    const ins = {};\n    for (const m of post.insights?.data ?? []) {\n      ins[m.name] = m.values?.[0]?.value ?? 0;\n    }\n    rows.push({\n      client_id: clientId,\n      ig_user_id: igUserId,\n      post_id: post.id,\n      media_type: post.media_type,\n      published_at: post.timestamp,\n      likes: post.like_count ?? 0,\n      comments: post.comments_count ?? 0,\n      reach: ins.reach ?? 0,\n      saves: ins.saved ?? 0,\n      shares: ins.shares ?? 0,\n      impressions: ins.impressions ?? 0,\n      plays: ins.plays ?? null\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-ig",
+      "name": "Transform — IG Posts",
+      "type": "n8n-nodes-base.code",
+      "position": [1340, 440]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "ad_insights",
+        "columns": "client_id,date",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-ads",
+      "name": "Supabase — Upsert ad_insights",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1560, 160]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "campaign_insights",
+        "columns": "client_id,campaign_id,date",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-campaigns",
+      "name": "Supabase — Upsert campaign_insights",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "instagram_posts",
+        "columns": "post_id",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-ig",
+      "name": "Supabase — Upsert instagram_posts",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1560, 440]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "sync_log",
+        "dataMode": "defineBelow",
+        "valuesToSend": {
+          "values": [
+            { "column": "workflow", "value": "backfill_manual" },
+            { "column": "status", "value": "success" },
+            { "column": "message", "value": "Backfill 90d ads + 30d IG concluído" },
+            { "column": "synced_at", "value": "={{ new Date().toISOString() }}" }
+          ]
+        }
+      },
+      "id": "sync-log",
+      "name": "Supabase — Sync log",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1780, 300]
+    }
+  ],
+  "connections": {
+    "Trigger Manual": { "main": [[{ "node": "Calcular Datas", "type": "main", "index": 0 }]] },
+    "Calcular Datas": { "main": [[{ "node": "Supabase — Listar todos os clientes", "type": "main", "index": 0 }]] },
+    "Supabase — Listar todos os clientes": { "main": [[{ "node": "Split in Batches (3)", "type": "main", "index": 0 }]] },
+    "Split in Batches (3)": {
+      "main": [
+        [
+          { "node": "Meta — Ads Backfill (90d)", "type": "main", "index": 0 },
+          { "node": "Meta — Campaigns Backfill (90d)", "type": "main", "index": 0 },
+          { "node": "Meta — IG Media Backfill (30d)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Meta — Ads Backfill (90d)": { "main": [[{ "node": "Transform — Ads", "type": "main", "index": 0 }]] },
+    "Meta — Campaigns Backfill (90d)": { "main": [[{ "node": "Transform — Campaigns", "type": "main", "index": 0 }]] },
+    "Meta — IG Media Backfill (30d)": { "main": [[{ "node": "Transform — IG Posts", "type": "main", "index": 0 }]] },
+    "Transform — Ads": { "main": [[{ "node": "Supabase — Upsert ad_insights", "type": "main", "index": 0 }]] },
+    "Transform — Campaigns": { "main": [[{ "node": "Supabase — Upsert campaign_insights", "type": "main", "index": 0 }]] },
+    "Transform — IG Posts": { "main": [[{ "node": "Supabase — Upsert instagram_posts", "type": "main", "index": 0 }]] },
+    "Supabase — Upsert ad_insights": { "main": [[{ "node": "Supabase — Sync log", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "notes": "Trigger MANUAL — rodar UMA VEZ após configurar o n8n. Faz backfill de 90 dias de Ads + 30 dias de IG Posts para todos os clientes. Batches de 3 para respeitar rate limits da Meta API."
+}

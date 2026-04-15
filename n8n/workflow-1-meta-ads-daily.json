@@ -1,0 +1,172 @@
+{
+  "name": "01 - Meta Ads Daily Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 9 * * *" }]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "Cron — 06h BRT (09h UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, act_id FROM clients WHERE status IN (1, 3) AND act_id IS NOT NULL ORDER BY name"
+      },
+      "id": "fetch-clients",
+      "name": "Supabase — Listar clientes",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": { "reset": false }
+      },
+      "id": "split-batches",
+      "name": "Split in Batches (5)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $json.act_id }}/insights",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "spend,impressions,reach,clicks,actions,action_values,purchase_roas" },
+            { "name": "time_increment", "value": "1" },
+            { "name": "date_preset", "value": "last_3d" },
+            { "name": "level", "value": "account" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "meta-ads-insights",
+      "name": "Meta — Ad Insights",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Split in Batches (5)').item.json.act_id }}/campaigns",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,name,status,insights{spend,impressions,clicks,actions,purchase_roas}" },
+            { "name": "date_preset", "value": "last_3d" },
+            { "name": "access_token", "value": "={{ $credentials.metaToken }}" }
+          ]
+        }
+      },
+      "id": "meta-campaigns",
+      "name": "Meta — Campaigns",
+      "type": "n8n-nodes-base.httpRequest",
+      "credentials": { "httpHeaderAuth": { "name": "Meta Token" } },
+      "position": [900, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforma dados de insights de account\nconst clientId = $('Split in Batches (5)').item.json.id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const data = item.json.data ?? [];\n  for (const day of data) {\n    const leads = (day.actions ?? []).filter(a => a.action_type === 'lead' || a.action_type === 'offsite_conversion.fb_pixel_lead').reduce((s, a) => s + Number(a.value), 0);\n    const revenue = (day.action_values ?? []).filter(a => a.action_type === 'offsite_conversion.fb_pixel_purchase').reduce((s, a) => s + Number(a.value), 0);\n    const roas = day.purchase_roas?.[0]?.value ? Number(day.purchase_roas[0].value) : 0;\n    rows.push({\n      client_id: clientId,\n      date: day.date_start,\n      spend: Number(day.spend),\n      impressions: Number(day.impressions),\n      reach: Number(day.reach ?? 0),\n      clicks: Number(day.clicks),\n      leads: Math.round(leads),\n      revenue: revenue > 0 ? revenue : null,\n      roas: roas > 0 ? roas : null,\n      cpl: leads > 0 ? Number(day.spend) / leads : null,\n      ctr: Number(day.impressions) > 0 ? (Number(day.clicks) / Number(day.impressions)) * 100 : null\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-ad-insights",
+      "name": "Transform — Ad Insights",
+      "type": "n8n-nodes-base.code",
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforma dados de campanhas\nconst clientId = $('Split in Batches (5)').item.json.id;\nconst items = $input.all();\nconst rows = [];\n\nfor (const item of items) {\n  const campaigns = item.json.data ?? [];\n  for (const camp of campaigns) {\n    const ins = camp.insights?.data?.[0];\n    if (!ins) continue;\n    const leads = (ins.actions ?? []).filter(a => a.action_type === 'lead' || a.action_type === 'offsite_conversion.fb_pixel_lead').reduce((s, a) => s + Number(a.value), 0);\n    const roas = ins.purchase_roas?.[0]?.value ? Number(ins.purchase_roas[0].value) : null;\n    rows.push({\n      client_id: clientId,\n      campaign_id: camp.id,\n      campaign_name: camp.name,\n      status: camp.status,\n      date: ins.date_start,\n      spend: Number(ins.spend),\n      impressions: Number(ins.impressions),\n      clicks: Number(ins.clicks),\n      leads: Math.round(leads),\n      roas,\n      cpl: leads > 0 ? Number(ins.spend) / leads : null\n    });\n  }\n}\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "id": "transform-campaigns",
+      "name": "Transform — Campaigns",
+      "type": "n8n-nodes-base.code",
+      "position": [1120, 420]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "ad_insights",
+        "columns": "client_id,date",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-ad-insights",
+      "name": "Supabase — Upsert ad_insights",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1340, 200]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "campaign_insights",
+        "columns": "client_id,campaign_id,date",
+        "dataMode": "autoMapInputData"
+      },
+      "id": "upsert-campaigns",
+      "name": "Supabase — Upsert campaign_insights",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1340, 420]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "sync_log",
+        "dataMode": "defineBelow",
+        "valuesToSend": {
+          "values": [
+            { "column": "workflow", "value": "meta_ads_daily" },
+            { "column": "status", "value": "success" },
+            { "column": "synced_at", "value": "={{ new Date().toISOString() }}" }
+          ]
+        }
+      },
+      "id": "sync-log",
+      "name": "Supabase — Sync log",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": { "postgres": { "name": "Supabase Postgres" } },
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "message": "=⚠️ *Meta Ads Daily Sync FALHOU*\n\nErro: {{ $json.message }}\nHorário: {{ new Date().toLocaleString('pt-BR') }}",
+        "chatId": "={{ $credentials.telegramChatId }}"
+      },
+      "id": "telegram-alert",
+      "name": "Telegram — Alerta de erro",
+      "type": "n8n-nodes-base.telegram",
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } },
+      "position": [1560, 480]
+    }
+  ],
+  "connections": {
+    "Cron — 06h BRT (09h UTC)": { "main": [[{ "node": "Supabase — Listar clientes", "type": "main", "index": 0 }]] },
+    "Supabase — Listar clientes": { "main": [[{ "node": "Split in Batches (5)", "type": "main", "index": 0 }]] },
+    "Split in Batches (5)": {
+      "main": [
+        [
+          { "node": "Meta — Ad Insights", "type": "main", "index": 0 },
+          { "node": "Meta — Campaigns", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Meta — Ad Insights": { "main": [[{ "node": "Transform — Ad Insights", "type": "main", "index": 0 }]] },
+    "Meta — Campaigns": { "main": [[{ "node": "Transform — Campaigns", "type": "main", "index": 0 }]] },
+    "Transform — Ad Insights": { "main": [[{ "node": "Supabase — Upsert ad_insights", "type": "main", "index": 0 }]] },
+    "Transform — Campaigns": { "main": [[{ "node": "Supabase — Upsert campaign_insights", "type": "main", "index": 0 }]] },
+    "Supabase — Upsert ad_insights": { "main": [[{ "node": "Supabase — Sync log", "type": "main", "index": 0 }]] },
+    "Supabase — Upsert campaign_insights": { "main": [[{ "node": "Supabase — Sync log", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "notes": "Roda diariamente às 06h BRT (09h UTC). Faz upsert dos últimos 3 dias de dados de anúncios para garantir que dados em processamento sejam atualizados. Credenciais necessárias: Supabase Postgres, Meta Token (header auth), Telegram Bot."
+}

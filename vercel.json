@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/asaas-api/:path*", "destination": "/api/asaas/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
